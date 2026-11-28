@@ -6,7 +6,9 @@ use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
-use App\Http\Controllers\Auth\OAuthController;
+use App\Http\Controllers\Auth\OAuth\DoscomSsoController;
+use App\Http\Controllers\Auth\OAuth\GithubController;
+use App\Http\Controllers\Auth\OAuth\GoogleController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResetPasswordController;
@@ -17,22 +19,23 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/auth', '/auth/login')
     ->middleware([PreventAuthPageCaching::class, 'guest']);
+
 Route::middleware([PreventAuthPageCaching::class, 'guest'])->group(function () {
     Route::resource('/auth/login', LoginController::class)
-    ->middleware('guest')
-    ->middlewareFor('store', 'throttle:auth-login')
-    ->names([
-        'index' => 'auth.login',
-        'store' => 'auth.login.store',
-    ])->only(['index', 'store']);
+        ->middleware('guest')
+        ->middlewareFor('store', 'throttle:auth-login')
+        ->names([
+            'index' => 'auth.login',
+            'store' => 'auth.login.store',
+        ])->only(['index', 'store']);
 
     Route::resource('/auth/register', RegisterController::class)
-    ->middleware('guest')
-    ->middlewareFor('store', ['throttle:auth-register', 'throttle:auth-otp-address'])
-    ->names([
-        'index' => 'auth.register',
-        'store' => 'auth.register.store',
-    ])->only(['index', 'store']);
+        ->middleware('guest')
+        ->middlewareFor('store', ['throttle:auth-register', 'throttle:auth-otp-address'])
+        ->names([
+            'index' => 'auth.register',
+            'store' => 'auth.register.store',
+        ])->only(['index', 'store']);
 
     Route::get('/auth/verify-otp', [VerifyOtpController::class, 'index'])->name('auth.otp.show');
 
@@ -51,8 +54,9 @@ Route::middleware([PreventAuthPageCaching::class, 'guest'])->group(function () {
         ->middleware('throttle:auth-email-check')
         ->name('auth.email.availability');
 
-    Route::get('/auth/google', [OAuthController::class, 'redirectToGoogle'])->name('auth.google');
-    Route::get('/auth/github', [OAuthController::class, 'redirectToGithub'])->name('auth.github');
+    Route::get('/auth/google', [GoogleController::class, 'redirect'])->name('auth.google');
+    Route::get('/auth/github', [GithubController::class, 'redirect'])->name('auth.github');
+    Route::get('/auth/doscom-sso', [DoscomSsoController::class, 'redirect'])->name('auth.doscom-sso');
 
     Route::get('/auth/forgot-password', [ForgotPasswordController::class, 'index'])->name('auth.password.request');
     Route::post('/auth/forgot-password', [ForgotPasswordController::class, 'store'])
@@ -67,6 +71,7 @@ Route::middleware([PreventAuthPageCaching::class, 'guest'])->group(function () {
         ->middleware('throttle:auth-password-reset')
         ->name('auth.password.update');
 });
+
 Route::post('/auth/logout', LogoutController::class)
     ->middleware('auth')
     ->name('auth.logout');
@@ -107,5 +112,6 @@ Route::middleware('auth')->group(function (): void {
 });
 
 // Callback dipakai bersama alur login (guest) dan bind (user login), jadi tidak di dalam grup `guest`.
-Route::get('/auth/google/callback', [OAuthController::class, 'handleGoogleCallback'])->name('auth.google.callback');
-Route::get('/auth/github/callback', [OAuthController::class, 'handleGithubCallback'])->name('auth.github.callback');
+Route::get('/auth/google/callback', [GoogleController::class, 'callback'])->name('auth.google.callback');
+Route::get('/auth/github/callback', [GithubController::class, 'callback'])->name('auth.github.callback');
+Route::get('/auth/doscom-sso/callback', [DoscomSsoController::class, 'callback'])->name('auth.doscom-sso.callback');
