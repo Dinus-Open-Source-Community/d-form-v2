@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Enums\SocialProvider;
 use App\Http\Middleware\StressBypassThrottle;
+use App\Services\Auth\Socialite\DoscomSsoProvider;
 use App\Services\Recruitment\RecruitmentTrackingSession;
 use App\Support\PendingRegistrationSession;
 use App\Support\RedactedDatabaseUuidFailedJobProvider;
@@ -29,6 +31,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Socialite\Facades\Socialite;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -101,6 +104,12 @@ class AppServiceProvider extends ServiceProvider
         $policy->assertCspReportUriFirstParty(config('security.csp.report_uri'));
 
         Carbon::setLocale(App::getLocale());
+
+        Socialite::extend(SocialProvider::DoscomSSO->value, function ($app) {
+            $config = $app['config']['services.'.SocialProvider::DoscomSSO->value];
+
+            return Socialite::buildProvider(DoscomSsoProvider::class, $config);
+        });
 
         // Uji beban non-production boleh melewati rate limiter lewat STRESS_BYPASS_THROTTLE.
         if (! App::isProduction() && (bool) config('stress.bypass_throttle')) {
