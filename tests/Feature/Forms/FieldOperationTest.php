@@ -98,6 +98,87 @@ class FieldOperationTest extends TestCase
     }
 
     #[Test]
+    #[TestDox('Validasi berhasil untuk metadata preset tanggal lahir dengan rentang umur')]
+    public function validation_succeeds_for_birth_date_preset_metadata(): void
+    {
+        $data = $this->birthDateFieldData([
+            'validationPreset' => 'birth_date',
+            'minAge' => 18,
+            'maxAge' => 30,
+        ]);
+
+        $validator = $this->validatorFor($data);
+
+        $this->assertTrue($validator->passes(), $validator->errors()->first());
+    }
+
+    #[Test]
+    #[TestDox('Validasi gagal jika batas umur minimum melampaui maksimum')]
+    public function validation_fails_when_birth_date_min_age_exceeds_max_age(): void
+    {
+        $data = $this->birthDateFieldData([
+            'validationPreset' => 'birth_date',
+            'minAge' => '31',
+            'maxAge' => '30',
+        ]);
+
+        $validator = $this->validatorFor($data);
+
+        $this->assertFalse($validator->passes());
+        $this->assertArrayHasKey('fields.0.metadata.maxAge', $validator->errors()->toArray());
+    }
+
+    #[Test]
+    #[TestDox('Validasi gagal jika preset tanggal lahir dipasang pada field selain datePicker')]
+    public function validation_fails_when_birth_date_preset_is_not_a_date_picker(): void
+    {
+        $data = $this->birthDateFieldData([
+            'validationPreset' => 'birth_date',
+            'minAge' => 18,
+        ]);
+        $data['fields'][0]['type'] = 'input';
+        $data['fields'][0]['metadata']['type'] = 'text';
+
+        $validator = $this->validatorFor($data);
+
+        $this->assertFalse($validator->passes());
+        $this->assertArrayHasKey('fields.0.metadata.validationPreset', $validator->errors()->toArray());
+    }
+
+    /**
+     * @param array<string, mixed> $metadata
+     * @return array{fields: list<array<string, mixed>>}
+     */
+    private function birthDateFieldData(array $metadata): array
+    {
+        return [
+            'fields' => [[
+                'label' => 'Tanggal lahir',
+                'type' => 'datePicker',
+                'name' => 'birth_date',
+                'order' => 1,
+                'metadata' => [
+                    'builderType' => 'date',
+                    ...$metadata,
+                ],
+            ]],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function validatorFor(array $data): \Illuminate\Validation\Validator
+    {
+        $http = Request::create('http://localhost', 'POST', $data);
+        $request = FieldModifyRequest::createFrom($http, new FieldModifyRequest());
+        $validator = Validator::make($request->all(), $request->rules());
+        $request->withValidator($validator);
+
+        return $validator;
+    }
+
+    #[Test]
     #[TestDox('Validasi gagal: is_multiple tidak dikirim')]
     public function validasi_wajib_is_multiple_jika_tipe_adalah_select()
     {

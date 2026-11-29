@@ -124,6 +124,13 @@ final class FormFieldsRequestValidation
         return [
             'fields.*.metadata.duplicatable' => 'nullable|boolean',
             'fields.*.metadata.builderType' => 'nullable|string',
+            'fields.*.metadata.validationPreset' => [
+                'nullable',
+                'string',
+                Rule::in(['birth_date']),
+            ],
+            'fields.*.metadata.minAge' => 'nullable|integer|min:0',
+            'fields.*.metadata.maxAge' => 'nullable|integer|min:0',
             'fields.*.metadata.optionChoices' => 'nullable|array',
             // Integrasi redeem DU pada field kelas: flag, peta opsi→course, dan
             // subset course sistem memakai metadata, bukan kolom baru.
@@ -307,6 +314,58 @@ final class FormFieldsRequestValidation
                     $problem = self::fieldNameProblem($name);
                     if ($problem !== null) {
                         $validator->errors()->add("fields.{$index}.name", $problem);
+                    }
+                }
+
+                $metadata = $field['metadata'] ?? null;
+                if (is_array($metadata)) {
+                    $validationPreset = $metadata['validationPreset'] ?? null;
+                    $minimumAge = $metadata['minAge'] ?? null;
+                    $maximumAge = $metadata['maxAge'] ?? null;
+                    $hasAgeBounds = ($minimumAge !== null && $minimumAge !== '')
+                        || ($maximumAge !== null && $maximumAge !== '');
+
+                    if (
+                        $validationPreset === 'birth_date'
+                        && (($field['type'] ?? null) !== 'datePicker' || ($metadata['builderType'] ?? null) !== 'date')
+                    ) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.validationPreset",
+                            'The birth date preset is only valid for date fields.'
+                        );
+                    }
+
+                    if ($hasAgeBounds && $validationPreset !== 'birth_date') {
+                        foreach (['minAge', 'maxAge'] as $ageKey) {
+                            if (($metadata[$ageKey] ?? null) !== null && ($metadata[$ageKey] ?? '') !== '') {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.{$ageKey}",
+                                    "The {$ageKey} value requires the birth date validation preset."
+                                );
+                            }
+                        }
+                    }
+
+                    $validatedMinimumAge = filter_var(
+                        $minimumAge,
+                        FILTER_VALIDATE_INT,
+                        ['options' => ['min_range' => 0]],
+                    );
+                    $validatedMaximumAge = filter_var(
+                        $maximumAge,
+                        FILTER_VALIDATE_INT,
+                        ['options' => ['min_range' => 0]],
+                    );
+
+                    if (
+                        $validatedMinimumAge !== false
+                        && $validatedMaximumAge !== false
+                        && $validatedMinimumAge > $validatedMaximumAge
+                    ) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.maxAge",
+                            'The maximum age must be greater than or equal to the minimum age.'
+                        );
                     }
                 }
 
