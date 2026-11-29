@@ -3,6 +3,7 @@
 namespace App\Services\Form;
 
 use App\Models\FormField;
+use App\Rules\FormDateRange;
 use App\Rules\JakartaDateTime;
 use App\Rules\SafeUploadFile;
 use App\Support\FieldInputPatterns;
@@ -128,7 +129,9 @@ class RulesBuilder
             if ($field->input_type === 'datePicker') {
                 $ruleSet['scalar_guard'] = 'date';
 
-                if (filter_var($metadata['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                if (filter_var($metadata['range'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    $ruleSet['date_range'] = true;
+                } elseif (filter_var($metadata['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                     $ruleSet['datetime_with_offset'] = true;
                 }
 
@@ -193,7 +196,7 @@ class RulesBuilder
      * untuk select/number numerik, `date` untuk datePicker). Default aman
      * untuk jawaban user; `false` hanya untuk caller yang memang butuh
      * rules mentah (mis. payload non-jawaban).
-     * @return array<string, array<int, string|Closure|JakartaDateTime|SafeUploadFile|\Illuminate\Validation\Rules\In>>
+     * @return array<string, array<int, string|Closure|FormDateRange|JakartaDateTime|SafeUploadFile|\Illuminate\Validation\Rules\In>>
      *
      */
     public static function build(array $customRules, bool $requireScalarString = true): array
@@ -232,6 +235,19 @@ class RulesBuilder
                 if ($isMultipleFile) {
                     $laravelRules["{$fieldName}.*"] = self::fileElementRules($rules);
                 }
+                continue;
+            }
+
+            if (! empty($rules['date_range'])) {
+                $mappedRules = [
+                    $isRequired ? 'required' : 'nullable',
+                    new FormDateRange(
+                        is_string($rules['min_date'] ?? null) ? $rules['min_date'] : null,
+                        is_string($rules['max_date'] ?? null) ? $rules['max_date'] : null,
+                    ),
+                ];
+                $laravelRules[$fieldName] = $mappedRules;
+
                 continue;
             }
 

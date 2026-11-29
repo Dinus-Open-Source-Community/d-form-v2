@@ -214,6 +214,54 @@ class FormAnswersExportTest extends TestCase
         }
     }
 
+    public function test_date_range_answers_are_readable_in_csv_and_zip_exports(): void
+    {
+        $owner = $this->admin();
+        $event = $this->eventOwnedBy($owner);
+        $form = $this->form($event);
+        $user = $this->member();
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'period',
+            'label' => 'Periode',
+            'order' => 1,
+            'metadata' => ['builderType' => 'date', 'range' => true],
+        ]);
+        FormAnswer::factory()->create([
+            'form_id' => $form->id,
+            'user_id' => $user->id,
+            'answers' => ['period' => ['2026-04-01', '2026-04-30']],
+        ]);
+
+        $csvResponse = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-csv', ['event' => $event, 'form' => $form]));
+        $csvResponse->assertOk();
+        $this->assertStringContainsString('2026-04-01 | 2026-04-30', $csvResponse->streamedContent());
+
+        $zipResponse = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-zip', ['event' => $event, 'form' => $form]));
+        $zipResponse->assertOk();
+
+        $copy = tempnam(sys_get_temp_dir(), 'dform-test-date-range-');
+        self::assertNotFalse($copy);
+        copy($zipResponse->baseResponse->getFile()->getPathname(), $copy);
+
+        $zip = new ZipArchive();
+        self::assertTrue($zip->open($copy) === true);
+
+        try {
+            $this->assertStringContainsString(
+                '2026-04-01 | 2026-04-30',
+                (string) $zip->getFromName('jawaban.csv'),
+            );
+        } finally {
+            $zip->close();
+            @unlink($copy);
+        }
+    }
+
     public function test_unrelated_admin_cannot_export_answers(): void
     {
         $event = $this->eventOwnedBy($this->admin());

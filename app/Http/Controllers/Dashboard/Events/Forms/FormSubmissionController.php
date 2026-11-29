@@ -97,6 +97,10 @@ class FormSubmissionController extends Controller
                 teamSize: $teamSize,
             ));
         } catch (ValidationException $exception) {
+            if ($request->expectsJson()) {
+                throw $exception;
+            }
+
             return $this->fillRedirect($event, $form)
                 ->withErrors($exception->errors())
                 ->withInput(SecretAnswerInput::flashable($request, $fields, $this->extraMemberSlots($mode, $teamSize)));

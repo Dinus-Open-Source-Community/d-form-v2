@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\FormPurpose;
 use App\Models\Form;
 use App\Models\FormField;
+use App\Rules\FormDateRange;
 use App\Rules\JakartaDateTime;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -131,6 +132,7 @@ final class FormFieldsRequestValidation
                 Rule::in(['birth_date']),
             ],
             'fields.*.metadata.withTime' => 'nullable|boolean',
+            'fields.*.metadata.range' => 'nullable|boolean',
             'fields.*.metadata.minAge' => 'nullable|integer|min:0',
             'fields.*.metadata.maxAge' => 'nullable|integer|min:0',
             'fields.*.metadata.optionChoices' => 'nullable|array',
@@ -335,6 +337,7 @@ final class FormFieldsRequestValidation
 
                     $validationPreset = $metadata['validationPreset'] ?? null;
                     $withTime = filter_var($metadata['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $isDateRange = filter_var($metadata['range'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $minimumAge = $metadata['minAge'] ?? null;
                     $maximumAge = $metadata['maxAge'] ?? null;
                     $hasAgeBounds = ($minimumAge !== null && $minimumAge !== '')
@@ -362,6 +365,32 @@ final class FormFieldsRequestValidation
                             "fields.{$index}.metadata.withTime",
                             'The birth date preset cannot be combined with the withTime option.'
                         );
+                    }
+
+                    if ($isDateRange && (($field['type'] ?? null) !== 'datePicker' || ($metadata['builderType'] ?? null) !== 'date')) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.range",
+                            'The range option is only valid for date fields.'
+                        );
+                    }
+
+                    if ($isDateRange && ($withTime || $validationPreset === 'birth_date')) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.range",
+                            'The range option cannot be combined with withTime or the birth date preset.'
+                        );
+                    }
+
+                    if ($isDateRange && is_array($fieldRules)) {
+                        foreach (['min_date', 'max_date'] as $dateBound) {
+                            $bound = $fieldRules[$dateBound] ?? null;
+                            if (is_string($bound) && $bound !== '' && FormDateRange::parseDate($bound) === null) {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.rules.{$dateBound}",
+                                    'Date range bounds must use the YYYY-MM-DD format.'
+                                );
+                            }
+                        }
                     }
 
                     if ($withTime && is_array($fieldRules)) {
@@ -429,13 +458,18 @@ final class FormFieldsRequestValidation
                     $min = $field['metadata']['rules']['min_date'] ?? null;
                     $max = $field['metadata']['rules']['max_date'] ?? null;
                     $withTime = filter_var($field['metadata']['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN);
-                    $minimum = $withTime ? JakartaDateTime::parse($min) : null;
-                    $maximum = $withTime ? JakartaDateTime::parse($max) : null;
+                    $isDateRange = filter_var($field['metadata']['range'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $minimum = $withTime
+                        ? JakartaDateTime::parse($min)
+                        : ($isDateRange ? FormDateRange::parseDate($min) : null);
+                    $maximum = $withTime
+                        ? JakartaDateTime::parse($max)
+                        : ($isDateRange ? FormDateRange::parseDate($max) : null);
                     $isOutOfOrder = false;
 
-                    if ($withTime && $minimum !== null && $maximum !== null) {
+                    if (($withTime || $isDateRange) && $minimum !== null && $maximum !== null) {
                         $isOutOfOrder = $maximum < $minimum;
-                    } elseif (! $withTime && is_string($min) && $min !== '' && is_string($max) && $max !== '') {
+                    } elseif (! $withTime && ! $isDateRange && is_string($min) && $min !== '' && is_string($max) && $max !== '') {
                         $isOutOfOrder = strtotime($max) < strtotime($min);
                     }
 
