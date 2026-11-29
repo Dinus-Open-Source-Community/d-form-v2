@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\FormPurpose;
 use App\Models\Form;
 use App\Models\FormField;
+use App\Rules\JakartaDateTime;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -129,6 +130,7 @@ final class FormFieldsRequestValidation
                 'string',
                 Rule::in(['birth_date']),
             ],
+            'fields.*.metadata.withTime' => 'nullable|boolean',
             'fields.*.metadata.minAge' => 'nullable|integer|min:0',
             'fields.*.metadata.maxAge' => 'nullable|integer|min:0',
             'fields.*.metadata.optionChoices' => 'nullable|array',
@@ -332,6 +334,7 @@ final class FormFieldsRequestValidation
                     }
 
                     $validationPreset = $metadata['validationPreset'] ?? null;
+                    $withTime = filter_var($metadata['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $minimumAge = $metadata['minAge'] ?? null;
                     $maximumAge = $metadata['maxAge'] ?? null;
                     $hasAgeBounds = ($minimumAge !== null && $minimumAge !== '')
@@ -345,6 +348,32 @@ final class FormFieldsRequestValidation
                             "fields.{$index}.metadata.validationPreset",
                             'The birth date preset is only valid for date fields.'
                         );
+                    }
+
+                    if ($withTime && (($field['type'] ?? null) !== 'datePicker' || ($metadata['builderType'] ?? null) !== 'date')) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.withTime",
+                            'The withTime option is only valid for date fields.'
+                        );
+                    }
+
+                    if ($withTime && $validationPreset === 'birth_date') {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.withTime",
+                            'The birth date preset cannot be combined with the withTime option.'
+                        );
+                    }
+
+                    if ($withTime && is_array($fieldRules)) {
+                        foreach (['min_date', 'max_date'] as $dateBound) {
+                            $bound = $fieldRules[$dateBound] ?? null;
+                            if (is_string($bound) && $bound !== '' && JakartaDateTime::parse($bound) === null) {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.rules.{$dateBound}",
+                                    'Datetime bounds must use ISO 8601 with the +07:00 offset.'
+                                );
+                            }
+                        }
                     }
 
                     if ($hasAgeBounds && $validationPreset !== 'birth_date') {
@@ -399,7 +428,18 @@ final class FormFieldsRequestValidation
                 if (($field['type'] ?? '') === 'datePicker') {
                     $min = $field['metadata']['rules']['min_date'] ?? null;
                     $max = $field['metadata']['rules']['max_date'] ?? null;
-                    if (is_string($min) && $min !== '' && is_string($max) && $max !== '' && strtotime($max) < strtotime($min)) {
+                    $withTime = filter_var($field['metadata']['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $minimum = $withTime ? JakartaDateTime::parse($min) : null;
+                    $maximum = $withTime ? JakartaDateTime::parse($max) : null;
+                    $isOutOfOrder = false;
+
+                    if ($withTime && $minimum !== null && $maximum !== null) {
+                        $isOutOfOrder = $maximum < $minimum;
+                    } elseif (! $withTime && is_string($min) && $min !== '' && is_string($max) && $max !== '') {
+                        $isOutOfOrder = strtotime($max) < strtotime($min);
+                    }
+
+                    if ($isOutOfOrder) {
                         $validator->errors()->add(
                             "fields.{$index}.metadata.rules.max_date",
                             "Tanggal maksimal tidak boleh lebih kecil dari tanggal minimal ({$min})."

@@ -145,6 +145,53 @@ class FieldOperationTest extends TestCase
         $this->assertArrayHasKey('fields.0.metadata.validationPreset', $validator->errors()->toArray());
     }
 
+    #[Test]
+    #[TestDox('Validasi berhasil untuk format currency pada input number')]
+    public function validation_succeeds_for_currency_format_on_number_input(): void
+    {
+        $data = [
+            'fields' => [[
+                'label' => 'Nominal',
+                'type' => 'input',
+                'name' => 'amount',
+                'order' => 1,
+                'metadata' => [
+                    'builderType' => 'number',
+                    'type' => 'number',
+                    'rules' => ['format' => 'currency'],
+                ],
+            ]],
+        ];
+
+        $validator = $this->validatorFor($data);
+
+        $this->assertTrue($validator->passes(), $validator->errors()->first());
+    }
+
+    #[Test]
+    #[TestDox('Validasi gagal jika format currency bukan input number')]
+    public function validation_fails_when_currency_format_is_not_a_number_input(): void
+    {
+        $data = [
+            'fields' => [[
+                'label' => 'Nominal',
+                'type' => 'input',
+                'name' => 'amount',
+                'order' => 1,
+                'metadata' => [
+                    'builderType' => 'short_text',
+                    'type' => 'text',
+                    'rules' => ['format' => 'currency'],
+                ],
+            ]],
+        ];
+
+        $validator = $this->validatorFor($data);
+
+        $this->assertFalse($validator->passes());
+        $this->assertArrayHasKey('fields.0.metadata.rules.format', $validator->errors()->toArray());
+    }
+
     /**
      * @param array<string, mixed> $metadata
      * @return array{fields: list<array<string, mixed>>}

@@ -3,6 +3,7 @@
 namespace App\Services\Form;
 
 use App\Models\FormField;
+use App\Rules\JakartaDateTime;
 use App\Rules\SafeUploadFile;
 use App\Support\FieldInputPatterns;
 use Carbon\CarbonImmutable;
@@ -127,6 +128,10 @@ class RulesBuilder
             if ($field->input_type === 'datePicker') {
                 $ruleSet['scalar_guard'] = 'date';
 
+                if (filter_var($metadata['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    $ruleSet['datetime_with_offset'] = true;
+                }
+
                 if (($metadata['validationPreset'] ?? null) === 'birth_date') {
                     $ruleSet['birth_date'] = true;
                     foreach (['minAge' => 'birth_date_min_age', 'maxAge' => 'birth_date_max_age'] as $key => $ruleKey) {
@@ -188,7 +193,7 @@ class RulesBuilder
      * untuk select/number numerik, `date` untuk datePicker). Default aman
      * untuk jawaban user; `false` hanya untuk caller yang memang butuh
      * rules mentah (mis. payload non-jawaban).
-     * @return array<string, array<int, string|Closure|\App\Rules\SafeUploadFile|\Illuminate\Validation\Rules\In>>
+     * @return array<string, array<int, string|Closure|JakartaDateTime|SafeUploadFile|\Illuminate\Validation\Rules\In>>
      *
      */
     public static function build(array $customRules, bool $requireScalarString = true): array
@@ -243,6 +248,10 @@ class RulesBuilder
             if (!empty($rules['birth_date'])) {
                 $mappedRules[] = 'date_format:Y-m-d';
                 $mappedRules[] = self::birthDateRule($rules);
+            }
+
+            if (! empty($rules['datetime_with_offset'])) {
+                $mappedRules[] = new JakartaDateTime();
             }
 
             foreach (self::DIRECT_MAP as $customKey => $laravelKey) {

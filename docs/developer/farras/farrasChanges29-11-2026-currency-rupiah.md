@@ -1,9 +1,5 @@
 # Validasi Backend Currency Rupiah
 
-| Issue | Commit |
-| --- | --- |
-| Belum diberikan | Belum dibuat |
-
 ## Perubahan
 
 - Kontrak field tetap `type = input`, `metadata.builderType = number`, dan `metadata.type = number`; `metadata.rules.format = currency` menandai input nominal rupiah.
