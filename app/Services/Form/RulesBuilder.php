@@ -5,6 +5,7 @@ namespace App\Services\Form;
 use App\Models\FormField;
 use App\Rules\SafeUploadFile;
 use App\Support\FieldInputPatterns;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -12,6 +13,8 @@ use Illuminate\Validation\Rule;
 
 class RulesBuilder
 {
+    private const BIRTH_DATE_TIMEZONE = 'Asia/Jakarta';
+
     public const DIRECT_MAP = [
         'min'      => 'min',
         'max'      => 'max',
@@ -123,6 +126,20 @@ class RulesBuilder
 
             if ($field->input_type === 'datePicker') {
                 $ruleSet['scalar_guard'] = 'date';
+
+                if (($metadata['validationPreset'] ?? null) === 'birth_date') {
+                    $ruleSet['birth_date'] = true;
+                    foreach (['minAge' => 'birth_date_min_age', 'maxAge' => 'birth_date_max_age'] as $key => $ruleKey) {
+                        $age = filter_var(
+                            $metadata[$key] ?? null,
+                            FILTER_VALIDATE_INT,
+                            ['options' => ['min_range' => 0]],
+                        );
+                        if ($age !== false) {
+                            $ruleSet[$ruleKey] = $age;
+                        }
+                    }
+                }
             }
 
             if ($field->input_type === 'input' && $inputSubtype === 'number') {
@@ -221,6 +238,11 @@ class RulesBuilder
 
             if ($requireScalarString) {
                 $mappedRules[] = self::scalarGuardRule($rules);
+            }
+
+            if (!empty($rules['birth_date'])) {
+                $mappedRules[] = 'date_format:Y-m-d';
+                $mappedRules[] = self::birthDateRule($rules);
             }
 
             foreach (self::DIRECT_MAP as $customKey => $laravelKey) {
@@ -397,6 +419,43 @@ class RulesBuilder
 
             if ($totalBytes > $maxTotalSizeKb * 1024) {
                 $fail('The total uploaded files may not be greater than '.self::formatSizeLimit($maxTotalSizeKb).'.');
+            }
+        };
+    }
+
+    /**
+     * Validates a birth date and computes age using the Jakarta calendar date.
+     *
+     * @param array<string, mixed> $rules
+     */
+    private static function birthDateRule(array $rules): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail) use ($rules): void {
+            if (!is_string($value)) {
+                return;
+            }
+
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, self::BIRTH_DATE_TIMEZONE);
+            if ($date === false || $date->format('Y-m-d') !== $value) {
+                return;
+            }
+
+            $today = CarbonImmutable::now(self::BIRTH_DATE_TIMEZONE)->startOfDay();
+            if ($date->greaterThan($today)) {
+                $fail('Tanggal lahir tidak boleh berada di masa depan.');
+
+                return;
+            }
+
+            $age = $date->diff($today)->y;
+            $minimumAge = $rules['birth_date_min_age'] ?? null;
+            if (is_int($minimumAge) && $age < $minimumAge) {
+                $fail("Umur minimal untuk tanggal lahir ini adalah {$minimumAge} tahun.");
+            }
+
+            $maximumAge = $rules['birth_date_max_age'] ?? null;
+            if (is_int($maximumAge) && $age > $maximumAge) {
+                $fail("Umur maksimal untuk tanggal lahir ini adalah {$maximumAge} tahun.");
             }
         };
     }
