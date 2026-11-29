@@ -12,6 +12,8 @@ import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
 import FormParagraphContent from '@/components/core/FormParagraphContent.vue';
+import FormPriceBlock from '@/components/core/FormPriceBlock.vue';
+import { formFieldPrice } from '@/lib/formPrice';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SimpleSelect, type SimpleSelectOption } from '@/components/ui/simple-select';
 
@@ -127,7 +129,6 @@ function ratingStars(field: IFormPreviewField): number[] {
                 <div
                     class="border-border bg-card relative z-10 flex max-h-[min(92vh,880px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-sm"
                 >
-                    <!-- Chrome: matches dashboard “tool” panels -->
                     <div
                         class="border-border from-muted/60 via-card to-primary/5 flex shrink-0 items-start justify-between gap-3 border-b bg-gradient-to-r px-4 py-3 sm:px-5"
                     >
@@ -151,7 +152,6 @@ function ratingStars(field: IFormPreviewField): number[] {
 
                     <div class="bg-muted/25 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
                         <div class="mx-auto max-w-3xl">
-                            <!-- Banner — matches Fill.vue -->
                             <div
                                 v-if="bannerResolved || bannerCaptionTrim"
                                 class="border-border bg-card overflow-hidden rounded-2xl border shadow-sm"
@@ -191,9 +191,17 @@ function ratingStars(field: IFormPreviewField): number[] {
                                 :class="hasFormDescription ? 'mt-5 gap-3' : 'mt-2 gap-2.5'"
                             >
                                 <template v-for="field in fieldsSafe" :key="field.id">
-                                    <!-- Heading -->
+                                    <FormPriceBlock
+                                        v-if="field.type === 'price' && formFieldPrice(field.metadata) > 0"
+                                        :label="field.label"
+                                        :base="formFieldPrice(field.metadata)"
+                                        :quote="null"
+                                    />
+
+                                    <div v-else-if="field.type === 'price'" class="hidden" />
+
                                     <div
-                                        v-if="field.type === 'heading'"
+                                        v-else-if="field.type === 'heading'"
                                         class="border-primary/20 bg-primary/5 rounded-2xl border px-5 py-4 shadow-xs"
                                     >
                                         <h2 class="font-display text-foreground text-2xl font-bold tracking-tight">
@@ -204,7 +212,6 @@ function ratingStars(field: IFormPreviewField): number[] {
                                         </p>
                                     </div>
 
-                                    <!-- Paragraph -->
                                     <div
                                         v-else-if="field.type === 'paragraph'"
                                         class="border-border bg-muted/30 rounded-2xl border px-5 py-4 shadow-xs"
@@ -215,10 +222,8 @@ function ratingStars(field: IFormPreviewField): number[] {
                                         />
                                     </div>
 
-                                    <!-- Divider -->
                                     <hr v-else-if="field.type === 'divider'" class="app-divider my-1" />
 
-                                    <!-- Image (display-only, non-input) -->
                                     <div
                                         v-else-if="field.type === 'image'"
                                         class="border-border bg-card overflow-hidden rounded-2xl border shadow-xs"
@@ -226,17 +231,19 @@ function ratingStars(field: IFormPreviewField): number[] {
                                         <div
                                             v-if="field.label || field.description"
                                             class="space-y-1 px-5 pt-4"
-                                            :class="choiceThumb(metaString(field, 'imageUrl')) || metaString(field, 'caption').trim() ? 'pb-3' : 'pb-4'"
+                                            :class="
+                                                choiceThumb(metaString(field, 'imageUrl')) ||
+                                                metaString(field, 'caption').trim()
+                                                    ? 'pb-3'
+                                                    : 'pb-4'
+                                            "
                                         >
-                                            <h3
-                                                v-if="field.label"
-                                                class="text-sm font-semibold text-foreground"
-                                            >
+                                            <h3 v-if="field.label" class="text-foreground text-sm font-semibold">
                                                 {{ field.label }}
                                             </h3>
                                             <p
                                                 v-if="field.description"
-                                                class="text-xs leading-relaxed text-muted-foreground"
+                                                class="text-muted-foreground text-xs leading-relaxed"
                                             >
                                                 {{ field.description }}
                                             </p>
@@ -248,7 +255,7 @@ function ratingStars(field: IFormPreviewField): number[] {
                                                 metaString(field, 'alt') || metaString(field, 'caption') || field.label
                                             "
                                             class="w-full object-cover"
-                                            :class="(field.label || field.description) ? 'border-t border-border' : ''"
+                                            :class="field.label || field.description ? 'border-border border-t' : ''"
                                         />
                                         <p
                                             v-if="metaString(field, 'caption').trim()"
@@ -258,7 +265,6 @@ function ratingStars(field: IFormPreviewField): number[] {
                                         </p>
                                     </div>
 
-                                    <!-- Answer fields — Card shell like Fill.vue -->
                                     <Card v-else class="border-border rounded-2xl border shadow-xs">
                                         <CardHeader class="pt-4 pb-2">
                                             <CardTitle
@@ -451,7 +457,6 @@ function ratingStars(field: IFormPreviewField): number[] {
                                 </template>
                             </div>
 
-                            <!-- Stub submit row — mirrors Fill footer rhythm -->
                             <div
                                 v-if="fieldsSafe.length > 0"
                                 class="border-border flex flex-wrap items-center justify-end gap-3 border-t"

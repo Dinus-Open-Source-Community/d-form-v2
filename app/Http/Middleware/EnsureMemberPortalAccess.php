@@ -2,15 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\PostAuthDestination;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Portal /joined/* — peserta; penyelenggara murni diarahkan ke dasbor utama.
- * Akun yang hanya penyelenggara (punya events.list, tanpa peran member/super-admin)
- * diarahkan ke dasbor utama agar tidak campur alur admin.
- */
+/** Portal /joined/* — peserta; penyelenggara murni diarahkan ke dasbor utama. */
 class EnsureMemberPortalAccess
 {
     public function handle(Request $request, Closure $next): Response
@@ -22,7 +19,7 @@ class EnsureMemberPortalAccess
         }
 
         if ($user->can('events.list') && ! $user->hasAnyRole(['member', 'super-admin'])) {
-            return redirect()->route('dashboard');
+            return redirect()->to(PostAuthDestination::urlFor($user));
         }
 
         return $next($request);

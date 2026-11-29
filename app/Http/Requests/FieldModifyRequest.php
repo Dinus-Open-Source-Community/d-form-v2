@@ -44,7 +44,9 @@ class FieldModifyRequest extends FormRequest
     }
 
     /**
+     *
      * @return array<string, ValidationRule|array<mixed>|string>
+     *
      */
     public function rules(): array
     {
@@ -52,22 +54,24 @@ class FieldModifyRequest extends FormRequest
             [
                 // `present` (bukan `required`): array kosong adalah payload sah
                 // untuk menghapus field terakhir pada channel autosave fields.
-                'fields' => 'present|array',
+                'fields' => 'present|array|max:'.FormFieldsRequestValidation::MAX_FIELDS,
             ],
             FormFieldsRequestValidation::nestedFieldRules(),
         );
     }
 
     /**
-     * Get custom validation messages.
+     *
      *
      * @return array<string, string>
+     *
      */
     public function messages(): array
     {
         return [
             'fields.present' => 'Please provide form fields to update.',
             'fields.array' => 'Form fields must be a valid list.',
+            'fields.max' => 'Maksimal '.FormFieldsRequestValidation::MAX_FIELDS.' field per form.',
         ];
     }
 

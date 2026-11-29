@@ -12,28 +12,13 @@ use App\Models\Event;
 use App\Models\Form;
 use App\Models\FormAnswer;
 use App\Models\User;
+use App\Services\Registration\FormSubmissionRules;
 use Illuminate\Support\Carbon;
 
-/**
- * Centralised access guard for the form fill / submit flow.
- *
- * Checks are evaluated in priority order so the most actionable reason is
- * always returned first. Admins (users with the `events.list` permission) are
- * exempt from visibility and registration-window checks but are still subject
- * to the duplicate-submission check.
- */
+/** Centralised access guard for the form fill / submit flow. */
 final class FormAccessGuard
 {
-    /**
-     * Evaluate whether the given user may fill or submit the form.
-     *
-     * Order of checks:
-     *  1. Visibility (`form.visible_for`)
-     *  2. Form closure (`form.closed_at`)
-     *  3. Registration forms: registration window, quota, other registration form chosen
-     *  4. Other forms: prerequisite (accepted submission on required form)
-     *  5. Duplicate / pending invitation / terminal invitation for this form
-     */
+    /** Evaluate whether the given user may fill or submit the form. */
     public static function check(Form $form, Event $event, User $user): FormAccessStatus
     {
         // Draft belum boleh diisi siapa pun: halaman fill/submit hanya untuk form
@@ -52,7 +37,11 @@ final class FormAccessGuard
             return FormAccessStatus::FormClosed;
         }
 
-        if ($form->isRegistrationForm()) {
+        if ($form->isRegistrationForm() || $form->purpose() === FormPurpose::DKelas) {
+            if (FormSubmissionRules::modeFor($form) === null) {
+                return FormAccessStatus::UnsupportedRegistrationMode;
+            }
+
             if (! $isAdmin && self::isRegistrationWindowClosed($event)) {
                 return FormAccessStatus::RegistrationNotOpen;
             }
@@ -74,10 +63,7 @@ final class FormAccessGuard
             ?? FormAccessStatus::Allowed;
     }
 
-    /**
-     * Tolak (404) bila event sudah dihapus atau belum dipublikasikan dan user bukan admin.
-     * Admin tetap boleh membuka form draft untuk pratinjau.
-     */
+    /** Tolak (404) bila event sudah dihapus atau belum dipublikasikan dan user bukan admin. */
     public static function assertEventAvailable(Event $event, User $user): void
     {
         if ($user->can('events.list')) {
@@ -87,9 +73,7 @@ final class FormAccessGuard
         abort_if($event->trashed() || $event->status !== EventStatus::Published, 404);
     }
 
-    /**
-     * When access is blocked for an existing row, the fill page may link here.
-     */
+    /** When access is blocked for an existing row, the fill page may link here. */
     public static function pendingTeamInvitationUrl(Form $form, User $user): ?string
     {
         $existing = FormAnswer::query()
@@ -174,9 +158,7 @@ final class FormAccessGuard
             && $event->registered_count >= $event->quota;
     }
 
-    /**
-     * One registration form per user per event (other-purpose forms do not count).
-     */
+    /** One registration form per user per event; D-Kelas forms count as registration forms. */
     private static function hasSubmissionOnOtherRegistrationFormInEvent(Form $form, Event $event, User $user): bool
     {
         return FormAnswer::query()
@@ -188,16 +170,14 @@ final class FormAccessGuard
                         $purposeQuery
                             ->whereNull('metadata')
                             ->orWhereNull('metadata->purpose')
-                            ->orWhere('metadata->purpose', FormPurpose::Registration->value);
+                            ->orWhereIn('metadata->purpose', FormPurpose::registrationValues());
                     });
             })
             ->excludeRejectedSubmissions()
             ->exists();
     }
 
-    /**
-     * Non-registration forms may require an accepted submission on another form.
-     */
+    /** Non-registration forms may require an accepted submission on another form. */
     private static function prerequisiteAccepted(Form $form, Event $event, User $user): bool
     {
         $requiresFormId = $form->requiresFormId();
@@ -224,6 +204,10 @@ final class FormAccessGuard
 
     private static function duplicateOrInvitationStatus(Form $form, User $user): ?FormAccessStatus
     {
+        if (FormSubmissionLimit::activeCount($form, $user) < FormSubmissionLimit::for($form)) {
+            return null;
+        }
+
         $existing = FormAnswer::query()
             ->where('form_id', $form->id)
             ->where('user_id', $user->id)

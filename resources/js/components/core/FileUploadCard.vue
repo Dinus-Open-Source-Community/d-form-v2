@@ -135,7 +135,6 @@ function onRemove(): void {
             @change="onPicked"
         />
 
-        <!-- idle -->
         <div v-if="phase === 'idle'" class="flex flex-col gap-1.5">
             <button
                 type="button"
@@ -146,13 +145,12 @@ function onRemove(): void {
                 <Upload class="size-4 shrink-0" aria-hidden="true" />
                 {{ idleLabel }}
             </button>
-            <p v-if="hint" class="text-muted-foreground text-xs">{{ hint }}</p>
+            <p v-if="hint" class="text-muted-foreground text-xs leading-relaxed">{{ hint }}</p>
             <p v-if="maxSizeKb" class="text-muted-foreground text-[11px]">
                 Maksimal {{ formatFileSize(maxSizeKb * 1024) }}.
             </p>
         </div>
 
-        <!-- completed: gambar -->
         <figure v-else-if="showImagePreview" class="border-border bg-card overflow-hidden rounded-xl border shadow-xs">
             <img
                 :src="previewUrl"
@@ -188,7 +186,6 @@ function onRemove(): void {
             </figcaption>
         </figure>
 
-        <!-- uploading / completed non-gambar / gagal -->
         <FileUploadRow
             v-else
             :state="props.state"

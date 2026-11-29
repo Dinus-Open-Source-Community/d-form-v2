@@ -13,7 +13,6 @@ use Inertia\Response as InertiaResponse;
 
 class UserJoinedEventsController
 {
-    /** Render the member's published events with the existing bounded payload. */
     public function __invoke(EventService $eventService): InertiaResponse
     {
         $userId = auth()->id();
@@ -30,7 +29,7 @@ class UserJoinedEventsController
 
         $events = $joinedEventsQuery()
             ->forListPage()
-            ->orderByDesc('start_date')
+            ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(EventService::USER_JOINED_LIMIT)
             ->get();

@@ -2,13 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\PostAuthDestination;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * Akses modul OpRec: recruitment.dashboard.view atau super-admin.
- */
+/** Akses modul OpRec: recruitment.dashboard.view atau super-admin. */
 class EnsureRecruitmentAccess
 {
     public function handle(Request $request, Closure $next): Response
@@ -23,6 +22,6 @@ class EnsureRecruitmentAccess
             return $next($request);
         }
 
-        return redirect()->route('dashboard');
+        return redirect()->to(PostAuthDestination::urlFor($user));
     }
 }

@@ -39,13 +39,12 @@ const advantages: Advantage[] = [
 <template>
     <section id="section-showcase" class="bg-muted/30 relative overflow-hidden py-24 md:py-32">
         <div
-            class="bg-primary/[0.04] pointer-events-none absolute top-1/2 -left-40 size-[500px] -translate-y-1/2 rounded-full blur-[120px]"
+            class="landing-glow-soft pointer-events-none absolute top-1/2 -left-40 size-[500px] -translate-y-1/2"
             aria-hidden="true"
         />
 
         <div class="relative mx-auto max-w-7xl px-6 lg:px-10">
             <div class="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
-                <!-- Lottie illustration -->
                 <div
                     :class="[
                         'order-2 transition-all duration-600 lg:order-1',
@@ -59,7 +58,6 @@ const advantages: Advantage[] = [
                     </div>
                 </div>
 
-                <!-- Text content -->
                 <div
                     :class="[
                         'order-1 transition-all delay-75 duration-600 lg:order-2',

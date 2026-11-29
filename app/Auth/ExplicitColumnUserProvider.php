@@ -5,10 +5,7 @@ namespace App\Auth;
 use App\Models\User;
 use Illuminate\Auth\EloquentUserProvider;
 
-/**
- * Provider user dengan daftar kolom eksplisit. Dipakai guard `web` agar query
- * pemulihan sesi (setiap request) tidak memakai `select *`.
- */
+/** Provider user dengan daftar kolom eksplisit. */
 class ExplicitColumnUserProvider extends EloquentUserProvider
 {
     /** Ambil user dari sesi berdasarkan id dengan kolom eksplisit. */
@@ -19,6 +16,7 @@ class ExplicitColumnUserProvider extends EloquentUserProvider
         return $this->newModelQuery($model)
             ->select(User::AUTH_SESSION_COLUMNS)
             ->selectRaw('(password is not null and password <> \'\') as has_local_password')
+            ->selectRaw('exists(select 1 from user_pin_credentials c where c.user_id = users.id) as has_pin_2fa')
             ->where($model->getAuthIdentifierName(), $identifier)
             ->first();
     }
@@ -31,6 +29,7 @@ class ExplicitColumnUserProvider extends EloquentUserProvider
         $retrievedModel = $this->newModelQuery($model)
             ->select(User::AUTH_REMEMBER_COLUMNS)
             ->selectRaw('(password is not null and password <> \'\') as has_local_password')
+            ->selectRaw('exists(select 1 from user_pin_credentials c where c.user_id = users.id) as has_pin_2fa')
             ->where($model->getAuthIdentifierName(), $identifier)
             ->first();
 

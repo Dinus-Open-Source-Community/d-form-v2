@@ -6,22 +6,14 @@ use App\Services\Reporting\EventReportingQuery;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
-/**
- * Alat opsional untuk mengisi cache agregat `/dashboard` di luar request path (statistik
- * event, jumlah pendaftar, breakdown kategori). Request tetap bisa menghitung sendiri saat
- * cache kosong; command ini dipakai setelah deploy/seed agar pengunjung pertama tidak menunggu.
- * Kunci yang masih terisi dilewati kecuali `--force`.
- *
- * Bila tabel agregat harian masih kosong, agregat diisi ulang dari sumber lebih dulu agar
- * chart tren tidak pernah memakai fallback 1 juta baris pada request path.
- */
+/** Alat opsional untuk mengisi cache agregat `/dashboard` di luar request path (statistik event dan jumlah pendaftar). */
 class WarmDashboardCacheCommand extends Command
 {
     protected $signature = 'dashboard:warm
         {--force : Hitung ulang walau cache masih terisi}
         {--rebuild-trend : Paksa hitung ulang agregat harian dari sumber}';
 
-    protected $description = 'Hitung ulang cache dashboard (statistik, pendaftar, kategori) tanpa membebani request';
+    protected $description = 'Hitung ulang cache dashboard (statistik dan pendaftar) tanpa membebani request';
 
     public function handle(EventReportingQuery $reportingQuery): int
     {

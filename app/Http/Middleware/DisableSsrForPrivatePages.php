@@ -8,10 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 class DisableSsrForPrivatePages
 {
-    /**
-     * Matikan Inertia SSR untuk halaman privat: area ini noindex (tanpa manfaat SEO),
-     * dan form-nya bisa ter-submit native sebelum Vue mount bila HTML berasal dari SSR.
-     */
+    /** Matikan Inertia SSR untuk halaman privat: area ini noindex (tanpa manfaat SEO), dan form-nya bisa ter-submit native sebelum Vue mount bila HTML berasal dari SSR. */
     public function handle(Request $request, Closure $next): Response
     {
         if ($this->isPrivatePath($request->path())) {
@@ -26,7 +23,7 @@ class DisableSsrForPrivatePages
     {
         $path = '/'.ltrim($path, '/');
 
-        foreach (['/auth', '/admin', '/dashboard', '/joined', '/recruitment'] as $prefix) {
+        foreach (['/auth', '/admin', '/dashboard', '/joined', '/recruitment', '/profile'] as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
                 return true;
             }
