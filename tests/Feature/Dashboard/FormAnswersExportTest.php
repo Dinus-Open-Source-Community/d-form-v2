@@ -214,7 +214,7 @@ class FormAnswersExportTest extends TestCase
         }
     }
 
-    public function test_date_range_answers_are_readable_in_csv_and_zip_exports(): void
+    public function test_date_range_and_multi_date_answers_are_readable_in_exports(): void
     {
         $owner = $this->admin();
         $event = $this->eventOwnedBy($owner);
@@ -229,16 +229,28 @@ class FormAnswersExportTest extends TestCase
             'order' => 1,
             'metadata' => ['builderType' => 'date', 'range' => true],
         ]);
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'dates',
+            'label' => 'Tanggal pilihan',
+            'order' => 2,
+            'metadata' => ['builderType' => 'date', 'multiple' => true],
+        ]);
         FormAnswer::factory()->create([
             'form_id' => $form->id,
             'user_id' => $user->id,
-            'answers' => ['period' => ['2026-04-01', '2026-04-30']],
+            'answers' => [
+                'period' => ['2026-04-01', '2026-04-30'],
+                'dates' => ['2026-04-03', '2026-04-15'],
+            ],
         ]);
 
         $csvResponse = $this->actingAs($owner)
             ->get(route('dashboard.events.forms.answers-csv', ['event' => $event, 'form' => $form]));
         $csvResponse->assertOk();
         $this->assertStringContainsString('2026-04-01 | 2026-04-30', $csvResponse->streamedContent());
+        $this->assertStringContainsString('2026-04-03 | 2026-04-15', $csvResponse->streamedContent());
 
         $zipResponse = $this->actingAs($owner)
             ->get(route('dashboard.events.forms.answers-zip', ['event' => $event, 'form' => $form]));
@@ -254,6 +266,10 @@ class FormAnswersExportTest extends TestCase
         try {
             $this->assertStringContainsString(
                 '2026-04-01 | 2026-04-30',
+                (string) $zip->getFromName('jawaban.csv'),
+            );
+            $this->assertStringContainsString(
+                '2026-04-03 | 2026-04-15',
                 (string) $zip->getFromName('jawaban.csv'),
             );
         } finally {

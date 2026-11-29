@@ -1,5 +1,6 @@
 # Dokumentasi perubahan — Farras
 
+- [farrasChanges29-11-2026-multi-date.md](./farrasChanges29-11-2026-multi-date.md) | Validasi Multi Date backend: array tanggal unik dan terurut, batas jumlah pilihan, penyimpanan array kosong opsional, serta export terbaca tanpa migration.
 - [farrasChanges29-11-2026-date-range.md](./farrasChanges29-11-2026-date-range.md) | Validasi backend rentang tanggal sebagai pasangan `[start, end]`, dukungan batas tanggal, respons JSON 422, dan ekspor jawaban yang terbaca tanpa migration.
 - [farrasChanges29-11-2026-currency-rupiah.md](./farrasChanges29-11-2026-currency-rupiah.md) | Validasi nominal rupiah sebagai bilangan bulat non-negatif, simpan jawaban sebagai integer JSON, dan pertahankan input kosong sebagai `null` bila opsional. `FormPriceService` tidak diubah.
 - [farrasChanges29-11-2026-datetime.md](./farrasChanges29-11-2026-datetime.md) | Validasi field datetime dengan offset `+07:00`, menyimpan string ISO, dan membandingkan batas minimum/maksimum hingga jam tanpa migration.

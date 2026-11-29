@@ -175,13 +175,14 @@ final class FormFieldsRequestValidation
                 'nullable',
                 'integer',
                 'min:0',
-                'prohibited_unless:fields.*.type,input,textarea',
+                'prohibited_unless:fields.*.type,input,textarea,datePicker',
             ],
             'fields.*.metadata.rules.max' => [
                 'nullable',
                 'integer',
-                'gt:fields.*.metadata.rules.min',
-                'prohibited_unless:fields.*.type,input,textarea',
+                'min:0',
+                'gte:fields.*.metadata.rules.min',
+                'prohibited_unless:fields.*.type,input,textarea,datePicker',
             ],
 
             'fields.*.metadata.rules.regex' => [
@@ -242,7 +243,7 @@ final class FormFieldsRequestValidation
             'fields.*.metadata.multiple' => [
                 'nullable',
                 'boolean',
-                'prohibited_unless:fields.*.type,fileUpload',
+                'prohibited_unless:fields.*.type,fileUpload,datePicker',
             ],
             'fields.*.metadata.allowed_mime_types' => [
                 'nullable',
@@ -338,6 +339,8 @@ final class FormFieldsRequestValidation
                     $validationPreset = $metadata['validationPreset'] ?? null;
                     $withTime = filter_var($metadata['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $isDateRange = filter_var($metadata['range'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $isMultiDate = filter_var($metadata['multiple'] ?? false, FILTER_VALIDATE_BOOLEAN)
+                        && ($field['type'] ?? null) === 'datePicker';
                     $minimumAge = $metadata['minAge'] ?? null;
                     $maximumAge = $metadata['maxAge'] ?? null;
                     $hasAgeBounds = ($minimumAge !== null && $minimumAge !== '')
@@ -381,15 +384,62 @@ final class FormFieldsRequestValidation
                         );
                     }
 
-                    if ($isDateRange && is_array($fieldRules)) {
+                    if ($isMultiDate && ($metadata['builderType'] ?? null) !== 'date') {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.multiple",
+                            'Multiple dates are only valid for date builder fields.'
+                        );
+                    }
+
+                    if ($isMultiDate && ($withTime || $isDateRange || $validationPreset === 'birth_date')) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.multiple",
+                            'Multiple dates cannot be combined with withTime, range, or the birth date preset.'
+                        );
+                    }
+
+                    if (($isDateRange || $isMultiDate) && is_array($fieldRules)) {
                         foreach (['min_date', 'max_date'] as $dateBound) {
                             $bound = $fieldRules[$dateBound] ?? null;
                             if (is_string($bound) && $bound !== '' && FormDateRange::parseDate($bound) === null) {
                                 $validator->errors()->add(
                                     "fields.{$index}.metadata.rules.{$dateBound}",
-                                    'Date range bounds must use the YYYY-MM-DD format.'
+                                    'Date field bounds must use the YYYY-MM-DD format.'
                                 );
                             }
+                        }
+                    }
+
+                    $isCountBoundSupported = in_array($field['type'] ?? null, ['input', 'textarea'], true)
+                        || ($isMultiDate && ($metadata['builderType'] ?? null) === 'date');
+                    if (is_array($fieldRules)) {
+                        foreach (['min', 'max'] as $countBound) {
+                            $bound = $fieldRules[$countBound] ?? null;
+                            if ($bound !== null && $bound !== '' && ! $isCountBoundSupported) {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.rules.{$countBound}",
+                                    'Selection count bounds are only valid for multi-date fields or text inputs.'
+                                );
+                            }
+                        }
+
+                        $minimumCount = filter_var($fieldRules['min'] ?? null, FILTER_VALIDATE_INT);
+                        $maximumCount = filter_var($fieldRules['max'] ?? null, FILTER_VALIDATE_INT);
+                        if (
+                            $isCountBoundSupported
+                            && $minimumCount !== false
+                            && $maximumCount !== false
+                            && (
+                                ($isMultiDate && $maximumCount < $minimumCount)
+                                || (! $isMultiDate && $maximumCount <= $minimumCount)
+                            )
+                        ) {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.rules.max",
+                                $isMultiDate
+                                    ? 'The maximum number of selected dates must be greater than or equal to the minimum.'
+                                    : 'The maximum value must be greater than the minimum value.'
+                            );
                         }
                     }
 
@@ -459,17 +509,18 @@ final class FormFieldsRequestValidation
                     $max = $field['metadata']['rules']['max_date'] ?? null;
                     $withTime = filter_var($field['metadata']['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $isDateRange = filter_var($field['metadata']['range'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $isMultiDate = filter_var($field['metadata']['multiple'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $minimum = $withTime
                         ? JakartaDateTime::parse($min)
-                        : ($isDateRange ? FormDateRange::parseDate($min) : null);
+                        : (($isDateRange || $isMultiDate) ? FormDateRange::parseDate($min) : null);
                     $maximum = $withTime
                         ? JakartaDateTime::parse($max)
-                        : ($isDateRange ? FormDateRange::parseDate($max) : null);
+                        : (($isDateRange || $isMultiDate) ? FormDateRange::parseDate($max) : null);
                     $isOutOfOrder = false;
 
-                    if (($withTime || $isDateRange) && $minimum !== null && $maximum !== null) {
+                    if (($withTime || $isDateRange || $isMultiDate) && $minimum !== null && $maximum !== null) {
                         $isOutOfOrder = $maximum < $minimum;
-                    } elseif (! $withTime && ! $isDateRange && is_string($min) && $min !== '' && is_string($max) && $max !== '') {
+                    } elseif (! $withTime && ! $isDateRange && ! $isMultiDate && is_string($min) && $min !== '' && is_string($max) && $max !== '') {
                         $isOutOfOrder = strtotime($max) < strtotime($min);
                     }
 

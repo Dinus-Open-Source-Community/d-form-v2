@@ -152,6 +152,10 @@ final class FormAnswerInputMapper
             return Arr::get($validated, $inputName, []);
         }
 
+        if ($this->isMultipleDateField($field)) {
+            return Arr::get($validated, $inputName, []) ?? [];
+        }
+
         if ($this->isCurrencyField($field)) {
             $value = Arr::get($validated, $inputName);
 
@@ -186,6 +190,20 @@ final class FormAnswerInputMapper
         $isMultiple = $metadata instanceof Collection
             ? $metadata->get('is_multiple')
             : (is_array($metadata) ? ($metadata['is_multiple'] ?? null) : null);
+
+        return filter_var($isMultiple, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    private function isMultipleDateField(FormField $field): bool
+    {
+        if ($field->input_type !== 'datePicker') {
+            return false;
+        }
+
+        $metadata = $field->metadata;
+        $isMultiple = $metadata instanceof Collection
+            ? $metadata->get('multiple')
+            : (is_array($metadata) ? ($metadata['multiple'] ?? null) : null);
 
         return filter_var($isMultiple, FILTER_VALIDATE_BOOLEAN);
     }
