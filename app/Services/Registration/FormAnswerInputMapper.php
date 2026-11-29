@@ -152,7 +152,31 @@ final class FormAnswerInputMapper
             return Arr::get($validated, $inputName, []);
         }
 
+        if ($this->isCurrencyField($field)) {
+            $value = Arr::get($validated, $inputName);
+
+            return $value === null || $value === '' ? null : (int) $value;
+        }
+
         return Arr::get($validated, $inputName);
+    }
+
+    private function isCurrencyField(FormField $field): bool
+    {
+        if ($field->input_type !== 'input') {
+            return false;
+        }
+
+        $metadata = $field->metadata;
+        $rules = $metadata instanceof Collection
+            ? $metadata->get('rules')
+            : (is_array($metadata) ? ($metadata['rules'] ?? null) : null);
+
+        $format = $rules instanceof Collection
+            ? $rules->get('format')
+            : (is_array($rules) ? ($rules['format'] ?? null) : null);
+
+        return $format === 'currency';
     }
 
     private function isMultipleSelect(FormField $field): bool
