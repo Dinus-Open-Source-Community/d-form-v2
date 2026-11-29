@@ -146,7 +146,7 @@ final class FormFieldsRequestValidation
             'fields.*.metadata.rules.format' => [
                 'nullable',
                 'string',
-                Rule::in(['number', 'tel', 'email', 'nik', 'nim', 'postal_code']),
+                Rule::in(['number', 'tel', 'email', 'nik', 'nim', 'postal_code', 'currency']),
             ],
             // Hanya path storage / URL publik (hasil endpoint upload builder).
             // Data URL (data:...) ditolak di after-validation agar payload tetap kecil.
@@ -319,6 +319,18 @@ final class FormFieldsRequestValidation
 
                 $metadata = $field['metadata'] ?? null;
                 if (is_array($metadata)) {
+                    $fieldRules = $metadata['rules'] ?? null;
+                    $fieldFormat = is_array($fieldRules) ? ($fieldRules['format'] ?? null) : null;
+                    if (
+                        $fieldFormat === 'currency'
+                        && (($field['type'] ?? null) !== 'input' || ($metadata['type'] ?? null) !== 'number')
+                    ) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.rules.format",
+                            'Currency format is only valid for number input fields.'
+                        );
+                    }
+
                     $validationPreset = $metadata['validationPreset'] ?? null;
                     $minimumAge = $metadata['minAge'] ?? null;
                     $maximumAge = $metadata['maxAge'] ?? null;

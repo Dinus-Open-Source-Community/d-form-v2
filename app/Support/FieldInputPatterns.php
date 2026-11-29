@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Rules\FieldInputPattern;
+use App\Rules\CurrencyRupiah;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /**
@@ -52,6 +53,10 @@ final class FieldInputPatterns
     {
         if ($subtype === 'email') {
             return ['email'];
+        }
+
+        if ($subtype === 'currency') {
+            return [new CurrencyRupiah()];
         }
 
         $pattern = self::patternFor($subtype);
