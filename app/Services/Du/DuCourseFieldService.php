@@ -33,7 +33,17 @@ final class DuCourseFieldService
     {
         return DB::transaction(function () use ($form): FormField {
             $form = Form::query()->whereKey($form->getKey())->lockForUpdate()->firstOrFail();
-            $field = $form->formFields()->withTrashed()->where('name', self::FIELD_NAME)->first();
+            $field = $form->formFields()->withTrashed()
+                ->where('name', self::FIELD_NAME)
+                ->orderByRaw('deleted_at is null desc')
+                ->orderBy('order')
+                ->first();
+
+            // Heal data lama: hanya satu baris sistem yang boleh aktif.
+            $form->formFields()
+                ->where('name', self::FIELD_NAME)
+                ->when($field !== null, fn ($query) => $query->whereKeyNot($field->getKey()))
+                ->delete();
 
             if ($field === null) {
                 return $form->formFields()->create([
@@ -93,7 +103,11 @@ final class DuCourseFieldService
         ));
 
         if ($claimed === []) {
-            return $rows;
+            // Klien boleh belum tahu field sistem (mis. tujuan baru berubah menjadi D-Kelas):
+            // barisnya ditambahkan agar snapshot lengkap tidak menghapus field yang di-ensure.
+            return $systemField === null
+                ? $rows
+                : [...$rows, $this->systemFieldRow($systemField, [], $this->isAppendable($form))];
         }
 
         $forced = $this->systemFieldRow($systemField, $this->preferredSystemRow($claimed, $systemId), $this->isAppendable($form));
@@ -114,6 +128,21 @@ final class DuCourseFieldService
         }
 
         return $result;
+    }
+
+    /**
+     * Removes the system field row from a snapshot so leaving D-Kelas soft-deletes it.
+     * The row is only valid while the form purpose is D-Kelas.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    public function withoutSystemField(array $rows): array
+    {
+        return array_values(array_filter(
+            $rows,
+            static fn (array $row): bool => ($row['name'] ?? null) !== self::FIELD_NAME,
+        ));
     }
 
     /**

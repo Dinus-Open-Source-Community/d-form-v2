@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Dashboard\Events\Forms;
 
 use App\Enums\DuRedeemStatus;
-use App\Enums\EventFormVisibility;
 use App\Enums\FormAnswerReviewStatus;
 use App\Enums\FormPurpose;
 use App\Enums\FormStatus;
@@ -16,14 +15,16 @@ use App\Models\Event;
 use App\Models\Form;
 use App\Models\FormAnswer;
 use App\Models\FormField;
+use App\Services\Form\FormPayloadSerializer;
+use App\Services\Form\FormProvisioner;
 use App\Services\Form\FormPurposeRules;
+use App\Services\Form\FormWriteService;
 use App\Services\Du\DuCourseFieldService;
 use App\Services\Du\DuCourseRepository;
 use App\Services\Du\DuCourseSyncService;
 use App\Services\Du\DuFormCourseResolver;
 use App\Services\Form\ReferralCodeService;
 use App\Services\Registration\FormAnswerFileStorage;
-use App\Support\FormFieldTypeMapping;
 use App\Support\LegacyFormImage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -52,6 +53,9 @@ class FormController extends Controller
         private readonly DuCourseRepository $duCourses,
         private readonly DuFormCourseResolver $duForms,
         private readonly ReferralCodeService $referralCodes,
+        private readonly FormPayloadSerializer $payloads,
+        private readonly FormProvisioner $provisioner,
+        private readonly FormWriteService $writeService,
     ) {
     }
 
@@ -61,12 +65,12 @@ class FormController extends Controller
 
         $initial = FormPurposeRules::prefill($request->query('purpose'), $request->query('mode'));
 
-        return Inertia::render('Dashboard/Events/Forms/Create', [
+        return Inertia::render('Dashboard/Events/Forms/Create', array_merge([
             'event' => $this->eventSummary($event),
             'siblingForms' => $this->siblingFormsPayload($event),
             'initialPurpose' => $initial['purpose'],
             'initialMode' => $initial['mode'],
-        ]);
+        ], $this->draftExtras($event, $request)));
     }
 
     public function store(StoreEventFormRequest $request, Event $event): RedirectResponse
@@ -78,12 +82,12 @@ class FormController extends Controller
             $form = $event->forms()->create([
                 'title' => $data['title'],
                 'description' => $data['description'],
-                'success_content' => $this->normalizeSuccessContent($data['success_content'] ?? null),
+                'success_content' => $this->writeService->normalizeSuccessContent($data['success_content'] ?? null),
                 'closed_at' => $data['closed_at'],
                 'visible_for' => $data['visible_for'],
                 'banner_url' => $data['banner_url'] ?? null,
                 'banner_caption' => $data['banner_caption'] ?? null,
-                'metadata' => $this->normalizeMetadata($data['metadata'] ?? null),
+                'metadata' => $this->writeService->normalizeMetadata($data['metadata'] ?? null),
             ]);
 
             // Banner legacy (data: URL) tidak punya validasi penolakan — konversi
@@ -117,25 +121,7 @@ class FormController extends Controller
 
                 // Tanpa field tersimpan, guard ini tetap menolak lebih dari satu field ber-flag
                 // dan flag pada tipe field yang tidak mendukung pilihan.
-                $legacy['rows'] = $this->duCourseFieldService->enforceLockedOptionContent($form, $legacy['rows']);
-
-                foreach ($legacy['rows'] as $fieldData) {
-                    if (($form->metadata['purpose'] ?? null) === \App\Enums\FormPurpose::DKelas->value
-                        && ($fieldData['name'] ?? null) === 'du_course_uid') {
-                        continue;
-                    }
-
-                    $form->formFields()->create([
-                        'id' => $fieldData['id'] ?? \Illuminate\Support\Str::uuid()->toString(),
-                        'input_type' => FormFieldTypeMapping::toInputType($fieldData['type']),
-                        'label' => $fieldData['label'],
-                        'description' => $fieldData['description'] ?? null,
-                        'name' => $fieldData['name'],
-                        'metadata' => $fieldData['metadata'] ?? [],
-                        'order' => $fieldData['order'],
-                        'is_append' => (bool) ($fieldData['is_append'] ?? false),
-                    ]);
-                }
+                $this->writeFields($form, $legacy['rows']);
             }
 
             return $form;
@@ -154,8 +140,11 @@ class FormController extends Controller
     {
         $this->authorize('update', $event);
 
-        $userId = (string) $request->user()->id;
-        abort_unless(Form::viewerOwnsEvent($event, $userId), 403);
+        $user = $request->user();
+        abort_if($user === null, 403);
+        // EventPolicy@update sudah menegakkan kepemilikan; super-admin lolos tanpa
+        // fallback create-form yang lama.
+        abort_unless(Form::viewerOwnsEvent($event, $user), 403);
 
         // Body tidak dipercaya: nilai asing jatuh ke Pendaftaran single.
         $initial = FormPurposeRules::prefill($request->input('purpose'), $request->input('mode'));
@@ -164,38 +153,10 @@ class FormController extends Controller
         // `mode` hanya input saat pembuatan: bukan kunci scope. Draf dengan tujuan yang sama
         // dilanjutkan apa adanya (registration_mode tersimpan dipertahankan), mode dari URL
         // hanya menentukan isi draf baru.
-        $form = $event->forms()
-            ->where('status', FormStatus::Draft->value)
-            ->where('created_by', $userId)
-            ->where(function (Builder $query) use ($initial): void {
-                $query->where('metadata->purpose', $initial['purpose']);
-
-                if ($initial['purpose'] !== FormPurpose::Registration->value) {
-                    return;
-                }
-
-                // Draft lama tanpa tujuan eksplisit tetap dianggap Pendaftaran.
-                $query->orWhereNull('metadata')->orWhereNull('metadata->purpose');
-            })
-            ->orderBy('created_at')
-            ->first();
+        $form = $this->findDraftForEntry($event, $user->id, $initial);
 
         if ($form === null) {
-            $form = $event->forms()->create([
-                'title' => '',
-                'description' => '',
-                'success_content' => null,
-                'closed_at' => null,
-                'visible_for' => [EventFormVisibility::Public->value],
-                'banner_url' => null,
-                'banner_caption' => null,
-                'metadata' => FormPurposeRules::apply([
-                    'purpose' => $initial['purpose'],
-                    'registration_mode' => $initial['mode'],
-                ], null, false),
-                'status' => FormStatus::Draft,
-                'created_by' => $userId,
-            ]);
+            $form = $this->provisioner->provisionDraft($event, $user, $initial);
         }
 
         if ($isDKelas) {
@@ -231,13 +192,11 @@ class FormController extends Controller
     private function draftSnapshot(Event $event, Form $form): array
     {
         return [
-            'form' => array_merge($this->formToInertia($form), [
+            'form' => array_merge($this->payloads->form($form), [
                 'edit_url' => route('dashboard.events.forms.show', ['event' => $event, 'form' => $form], false),
             ]),
-            'fields' => $form->formFields
-                ->map(fn (FormField $field): array => $this->formFieldToInertia($field))
-                ->values()
-                ->all(),
+            'fields' => $this->payloads->fields($form),
+            'form_share' => FormShareLinkController::payload($event, $form),
         ];
     }
 
@@ -260,18 +219,81 @@ class FormController extends Controller
 
         $duContext = $this->duDrawerContext($form);
 
-        $fields = $form->formFields
-            ->map(fn (FormField $f) => $this->formFieldToInertia($f, $duContext['active'] ?? null))
-            ->values()
-            ->all();
+        $fields = $this->payloads->fields($form, $duContext['active'] ?? null);
 
+        // Tab Jawaban adalah satu-satunya konsumen daftar jawaban; tab lain tidak boleh
+        // membayar query/paginasi jawaban (spec §7.3). Filter tetap dikirim agar panel
+        // punya bentuk query yang sama saat dipasang.
+        $filters = $this->submissionFilters($request);
+        $submissionPayload = [];
+
+        if ($request->query('tab') === 'jawaban') {
+            $submissionPayload = $this->answersPayload($request, $form, $filters, $duContext);
+        }
+
+        $referralSort = $this->referralSort($request);
+
+        return Inertia::render('Dashboard/Events/Forms/Show', array_merge([
+            'event' => $this->eventSummary($event),
+            'form' => $this->payloads->form($form),
+            'hasSubmissions' => $form->formAnswers()->exists(),
+            'sessions' => $form->formSessions
+                ->map(static fn ($session): array => [
+                    'id' => $session->id,
+                    'session_date' => $session->session_date->format('Y-m-d'),
+                    'label' => $session->label,
+                    'attendance_count' => (int) $session->attendances_count,
+                ])
+                ->values()
+                ->all(),
+            'fields' => $fields,
+            'siblingForms' => $this->siblingFormsPayload($event, $form->id),
+            'saveFieldsUrl' => route('dashboard.events.forms.fields', ['event' => $event, 'form' => $form]),
+            'updateFormUrl' => route('dashboard.events.forms.update', ['event' => $event, 'form' => $form]),
+            'query' => [
+                'search' => $filters['search'],
+                'review_status' => $filters['review_status'],
+                'referral' => $filters['referral'],
+            ],
+            'exportUrls' => [
+                'csv' => route('dashboard.events.forms.answers-csv', ['event' => $event, 'form' => $form]),
+                'zip' => route('dashboard.events.forms.answers-zip', ['event' => $event, 'form' => $form]),
+            ],
+            'formShare' => FormShareLinkController::payload($event, $form),
+            'referral' => [
+                'enabled' => $form->isReferralActive(),
+                'codes' => $form->isReferralActive() ? $this->referralCodes->payloads($form) : [],
+                'sort' => $referralSort,
+                'direction' => $referralSort,
+                'usage_url' => route('dashboard.events.forms.show', [
+                    'event' => $event,
+                    'form' => $form,
+                    'tab' => 'jawaban',
+                ], false),
+            ],
+        ], $submissionPayload, $duContext === null ? [] : ['duCatalog' => $duContext['catalog']]));
+    }
+
+    /**
+     * Payload tab Jawaban: satu halaman jawaban, badge total, filter aktif, dan ID
+     * bulk-review yang boleh dipilih lintas halaman. Hanya dibangun saat tab diminta.
+     *
+     * @param  array{search: ?string, review_status: ?string, referral: ?string}  $filters
+     * @param  array<string, mixed>|null  $duContext
+     * @return array<string, mixed>
+     */
+    private function answersPayload(
+        Request $request,
+        Form $form,
+        array $filters,
+        ?array $duContext
+    ): array {
         $fileFieldNames = $form->formFields
             ->where('input_type', 'fileUpload')
             ->pluck('name')
             ->values()
             ->all();
 
-        $filters = $this->submissionFilters($request);
         $hasActiveSubmissionFilters = $filters['search'] !== null
             || $filters['review_status'] !== null
             || $filters['referral'] !== null;
@@ -331,30 +353,9 @@ class FormController extends Controller
             ->values()
             ->all();
 
-        return Inertia::render('Dashboard/Events/Forms/Show', array_merge([
-            'event' => $this->eventSummary($event),
-            'form' => $this->formToInertia($form),
-            'hasSubmissions' => $form->formAnswers()->exists(),
-            'sessions' => $form->formSessions
-                ->map(static fn ($session): array => [
-                    'id' => $session->id,
-                    'session_date' => $session->session_date->format('Y-m-d'),
-                    'label' => $session->label,
-                    'attendance_count' => (int) $session->attendances_count,
-                ])
-                ->values()
-                ->all(),
-            'fields' => $fields,
-            'siblingForms' => $this->siblingFormsPayload($event, $form->id),
-            'saveFieldsUrl' => route('dashboard.events.forms.fields', ['event' => $event, 'form' => $form]),
-            'updateFormUrl' => route('dashboard.events.forms.update', ['event' => $event, 'form' => $form]),
+        return [
             'submissions' => $submissions,
             'submissionsCount' => $submissionsCount,
-            'query' => [
-                'search' => $filters['search'],
-                'review_status' => $filters['review_status'],
-                'referral' => $filters['referral'],
-            ],
             'submissionsPagination' => [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
@@ -364,23 +365,7 @@ class FormController extends Controller
             'selectableSubmissionIds' => $selectableSubmissionIds,
             'bulkSelectableTotal' => $bulkSelectableTotal,
             'bulkSelectableLimit' => self::BULK_SELECT_LIMIT,
-            'exportUrls' => [
-                'csv' => route('dashboard.events.forms.answers-csv', ['event' => $event, 'form' => $form]),
-                'zip' => route('dashboard.events.forms.answers-zip', ['event' => $event, 'form' => $form]),
-            ],
-            'formShare' => FormShareLinkController::payload($event, $form),
-            'referral' => [
-                'enabled' => $form->isReferralActive(),
-                'codes' => $form->isReferralActive() ? $this->referralCodes->payloads($form) : [],
-                'sort' => $referralSort,
-                'direction' => $referralSort,
-                'usage_url' => route('dashboard.events.forms.show', [
-                    'event' => $event,
-                    'form' => $form,
-                    'tab' => 'jawaban',
-                ], false),
-            ],
-        ], $duContext === null ? [] : ['duCatalog' => $duContext['catalog']]));
+        ];
     }
 
     private function referralSort(Request $request): ?string
@@ -562,66 +547,20 @@ class FormController extends Controller
         }
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($form, $data, $request) {
-            $form->update($this->formAttributesFrom(
-                $data,
-                $form,
-                $request->isDraftAutosave(),
-                $request->isStatusDraftTransition(),
-            ));
+            if ($request->isStatusDraftTransition()) {
+                $this->writeService->unpublish($form);
+
+                return;
+            }
+
+            $this->writeService->saveSettings($form, $data, $request->isDraftAutosave());
 
             if (isset($data['fields'])) {
-                $oldById = $form->formFields->keyBy('id');
-                $incomingSystemField = collect($data['fields'])
-                    ->first(fn (array $field): bool => ($field['name'] ?? null) === 'du_course_uid');
-                $systemField = $oldById->first(fn (FormField $field): bool => $field->name === 'du_course_uid');
-                $data['fields'] = collect($data['fields'])
-                    ->reject(fn (array $field): bool => ($field['name'] ?? null) === 'du_course_uid')
-                    ->values()->all();
-                if (($form->metadata['purpose'] ?? null) === \App\Enums\FormPurpose::DKelas->value) {
-                    $this->duCourseFieldService->ensure($form);
-                    $systemField = $form->formFields()->where('name', 'du_course_uid')->first();
-                }
+                $this->writeFields($form, $data['fields']);
+            }
 
-                // Row sistem tetap ditolak dari snapshot, tetapi teks yang boleh diedit
-                // admin (label/description) diterapkan ke field hasil ensure().
-                if ($systemField !== null && is_array($incomingSystemField)) {
-                    $this->applySystemFieldEditableText($systemField, $incomingSystemField);
-                }
-
-                // Field dengan flag redeem DU membekukan konten opsinya sebelum ditulis.
-                $data['fields'] = $this->duCourseFieldService
-                    ->enforceLockedOptionContent($form, $data['fields']);
-
-                $incomingIds = collect($data['fields'])->pluck('id')->filter()->all();
-                if ($systemField !== null) {
-                    $incomingIds[] = $systemField->id;
-                }
-
-                $toDelete = $oldById->keys()->diff($incomingIds);
-                if ($toDelete->isNotEmpty()) {
-                    $form->formFields()->whereIn('id', $toDelete)->delete();
-                }
-
-                foreach ($data['fields'] as $fieldData) {
-                    $id = $fieldData['id'] ?? null;
-                    $attrs = [
-                        'input_type' => FormFieldTypeMapping::toInputType($fieldData['type']),
-                        'label' => $fieldData['label'],
-                        'name' => $fieldData['name'],
-                        'metadata' => $fieldData['metadata'] ?? [],
-                        'order' => $fieldData['order'],
-                        'description' => $fieldData['description'] ?? null,
-                        'is_append' => (bool) ($fieldData['is_append'] ?? false),
-                    ];
-
-                    if (is_string($id) && $id !== '' && $oldById->has($id)) {
-                        $oldById->get($id)->update($attrs);
-                    } else {
-                        $form->formFields()->create(array_merge($attrs, [
-                            'id' => (is_string($id) && $id !== '') ? $id : (string) \Illuminate\Support\Str::uuid(),
-                        ]));
-                    }
-                }
+            if (! empty($data['publish']) || ($data['status'] ?? null) === FormStatus::Published->value) {
+                $this->writeService->publish($form);
             }
         });
 
@@ -655,32 +594,13 @@ class FormController extends Controller
     }
 
     /**
-     * Terapkan hanya teks yang boleh diedit admin pada field sistem DU.
-     * Metadata, tipe, urutan, dan kunci klien lain tidak pernah dipakai.
+     * Satu penulis field: aturan DU disiapkan di sini, snapshot ditulis oleh service.
      *
-     * @param  array<string, mixed>  $incoming
+     * @param  array<int, array<string, mixed>>  $rows
      */
-    private function applySystemFieldEditableText(FormField $field, array $incoming): void
+    private function writeFields(Form $form, array $rows): void
     {
-        $changed = false;
-
-        $label = $incoming['label'] ?? null;
-        if (is_string($label) && trim($label) !== '' && $label !== $field->label) {
-            $field->label = $label;
-            $changed = true;
-        }
-
-        if (array_key_exists('description', $incoming)) {
-            $description = $incoming['description'];
-            if ((is_string($description) || $description === null) && $description !== $field->description) {
-                $field->description = $description;
-                $changed = true;
-            }
-        }
-
-        if ($changed) {
-            $field->save();
-        }
+        $this->writeService->saveFields($form, $rows);
     }
 
     private function guardFormOnEvent(Event $event, Form $form): void
@@ -693,106 +613,66 @@ class FormController extends Controller
     }
 
     /**
+     * Draf yang dilanjutkan untuk satu user+event+purpose+mode; legacy tanpa tujuan
+     * tetap dianggap Pendaftaran.
      *
-     * Atribut yang ditulis ke `forms`.
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
-     *
+     * @param  array{purpose: string, mode: string}  $initial
      */
-    private function formAttributesFrom(
-        array $data,
-        Form $form,
-        bool $isDraftAutosave,
-        bool $isStatusDraftTransition = false,
-    ): array {
-        if ($isStatusDraftTransition) {
-            return ['status' => FormStatus::Draft];
-        }
+    private function findDraftForEntry(Event $event, string $userId, array $initial): ?Form
+    {
+        return $event->forms()
+            ->where('status', FormStatus::Draft->value)
+            ->where('created_by', $userId)
+            ->where(function (Builder $query) use ($initial): void {
+                $query->where(function (Builder $purposeQuery) use ($initial): void {
+                    $purposeQuery->where('metadata->purpose', $initial['purpose']);
 
-        if (! $isDraftAutosave) {
-            return [
-                'title' => $data['title'],
-                'description' => $data['description'],
-                'success_content' => $this->normalizeSuccessContent($data['success_content'] ?? null),
-                'closed_at' => $data['closed_at'],
-                'visible_for' => $data['visible_for'],
-                'banner_url' => $data['banner_url'] ?? null,
-                'banner_caption' => $data['banner_caption'] ?? null,
-                'metadata' => $this->normalizeMetadata($data['metadata'] ?? null, $form),
-                // Publikasi hanya terjadi setelah seluruh validasi di atas lolos.
-                'status' => $this->resolveStatus($form, $data),
-            ];
-        }
+                    if ($initial['purpose'] !== FormPurpose::Registration->value) {
+                        return;
+                    }
 
-        $attributes = [];
+                    $purposeQuery->where(function (Builder $modeQuery) use ($initial): void {
+                        $modeQuery->where('metadata->registration_mode', $initial['mode']);
 
-        // ConvertEmptyStringsToNull mengubah '' menjadi null; `title` dan
-        // `description` NOT NULL, jadi nilai kosong disimpan sebagai ''.
-        foreach (['title', 'description'] as $key) {
-            if (array_key_exists($key, $data)) {
-                $attributes[$key] = (string) ($data[$key] ?? '');
-            }
-        }
+                        if ($initial['mode'] === 'single') {
+                            $modeQuery->orWhereNull('metadata->registration_mode');
+                        }
+                    });
+                });
 
-        if (array_key_exists('closed_at', $data)) {
-            $attributes['closed_at'] = $data['closed_at'];
-        }
-
-        // `visible_for` juga NOT NULL: null berarti "belum diisi", jangan ditulis.
-        if (is_array($data['visible_for'] ?? null) && $data['visible_for'] !== []) {
-            $attributes['visible_for'] = $data['visible_for'];
-        }
-
-        foreach (['banner_url', 'banner_caption'] as $key) {
-            if (array_key_exists($key, $data)) {
-                $attributes[$key] = $data[$key];
-            }
-        }
-
-        if (array_key_exists('success_content', $data)) {
-            $attributes['success_content'] = $this->normalizeSuccessContent($data['success_content']);
-        }
-
-        if (array_key_exists('metadata', $data)) {
-            $attributes['metadata'] = $this->normalizeMetadata($data['metadata'], $form);
-        }
-
-        return $attributes;
+                if ($initial['purpose'] === FormPurpose::Registration->value) {
+                    $query->orWhereNull('metadata')->orWhereNull('metadata->purpose');
+                }
+            })
+            ->orderBy('created_at')
+            ->first();
     }
 
     /**
-     * Terapkan aturan tujuan form pada metadata dari klien.
+     * Referral dan jadwal milik draf yang sedang dilanjutkan; kosong bila draf belum ada.
      *
-     * @return array<string, mixed>|null
+     * @return array{referral?: array<string, mixed>, sessions?: list<array<string, mixed>>}
      */
-    private function normalizeMetadata(mixed $metadata, ?Form $form = null): ?array
+    private function draftExtras(Event $event, Request $request): array
     {
-        if (! is_array($metadata)) {
-            return null;
+        $user = $request->user();
+        if ($user === null) {
+            return [];
         }
 
-        return FormPurposeRules::apply(
-            $metadata,
-            $form?->purpose()->value,
-            $form !== null && $form->formAnswers()->exists(),
-        );
-    }
+        $initial = FormPurposeRules::prefill($request->query('purpose'), $request->query('mode'));
+        $form = $this->findDraftForEntry($event, $user->id, $initial);
 
-    /**
-     *
-     * Draft tetap draft sampai `publish` dikirim; `publish=false` tidak
-     * menurunkan form yang sudah published.
-     *
-     * @param  array<string, mixed>  $data
-     *
-     */
-    private function resolveStatus(Form $form, array $data): FormStatus
-    {
-        if (isset($data['status'])) {
-            return FormStatus::from($data['status']);
+        if ($form === null) {
+            return [];
         }
 
-        return ! empty($data['publish']) ? FormStatus::Published : $form->status;
+        $form->load(['formSessions' => fn ($query) => $query->withCount('attendances')->orderBy('session_date')->orderBy('id')]);
+
+        return [
+            'referral' => $this->payloads->referral($form),
+            'sessions' => $this->payloads->sessions($form),
+        ];
     }
 
     private function eventSummary(Event $event): array
@@ -826,77 +706,6 @@ class FormController extends Controller
             ])
             ->values()
             ->all();
-    }
-
-    private function formToInertia(Form $form): array
-    {
-        $closed = $form->closed_at;
-        $closedStr = $closed
-            ? $closed->format('Y-m-d\TH:i')
-            : null;
-
-        $meta = $form->metadata;
-        if ($meta === null) {
-            $meta = [];
-        } elseif (!is_array($meta)) {
-            $meta = (array) $meta;
-        }
-
-        return [
-            'id' => $form->id,
-            'title' => $form->title,
-            'description' => $form->description,
-            'success_content' => $form->success_content,
-            'closed_at' => $closedStr,
-            'visible_for' => $form->visible_for
-                ? $form->visible_for->map(fn (EventFormVisibility $e) => $e->value)->values()->all()
-                : [],
-            'event_id' => $form->event_id,
-            'banner_url' => $form->banner_url,
-            'banner_caption' => $form->banner_caption,
-            'metadata' => $meta,
-            'purpose' => $form->purpose()->value,
-            'status' => $form->status->value,
-            'is_draft' => $form->isDraft(),
-        ];
-    }
-
-    private function normalizeSuccessContent(mixed $raw): ?string
-    {
-        if (! is_string($raw)) {
-            return null;
-        }
-
-        $trimmed = trim($raw);
-        if ($trimmed === '' || $trimmed === '<p></p>') {
-            return null;
-        }
-
-        return $raw;
-    }
-
-    /** @param  Collection<int, DuCourse>|null  $activeCourses */
-    private function formFieldToInertia(FormField $f, ?Collection $activeCourses = null): array
-    {
-        $meta = $f->metadata;
-        if ($meta instanceof \Illuminate\Support\Collection) {
-            $meta = $meta->all();
-        } elseif (is_object($meta) && method_exists($meta, 'toArray')) {
-            $meta = $meta->toArray();
-        } else {
-            $meta = (array) $meta;
-        }
-
-        return $this->duCourseFieldService->applyOptions([
-            'id' => $f->id,
-            'type' => FormFieldTypeMapping::toApiType($f->input_type),
-            'label' => $f->label,
-            'description' => $f->description,
-            'name' => $f->name,
-            'order' => $f->order,
-            'metadata' => $meta,
-            'is_append' => (bool) $f->is_append,
-        ], null, $activeCourses);
     }
 
     /**

@@ -2,13 +2,11 @@
 
 namespace App\Http\Controllers\Dashboard\Events\Forms;
 
-use App\Enums\FormPurpose;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\FieldModifyRequest;
 use App\Models\Event;
 use App\Models\Form;
-use App\Services\Du\DuCourseFieldService;
-use App\Services\Form\FormFieldSnapshotSync;
+use App\Services\Form\FormWriteService;
 use App\Support\LegacyFormImage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -47,14 +45,7 @@ class FieldOperationController extends Controller
         // dibekukan terpisah oleh enforceSnapshotIdentity. Keduanya di dalam try agar
         // kegagalan memakai kontrak log/response yang sama dengan kegagalan tulis lain.
         try {
-            $duFields = app(DuCourseFieldService::class);
-            $rows = $duFields->enforceLockedOptionContent($form, $rows);
-
-            if ($form->purpose() === FormPurpose::DKelas) {
-                $rows = $duFields->enforceSnapshotIdentity($form, $rows);
-            }
-
-            app(FormFieldSnapshotSync::class)->sync($formId, $rows);
+            app(FormWriteService::class)->saveFields($form, $rows);
 
             Inertia::flash('toast', [
                 'type' => 'success',
