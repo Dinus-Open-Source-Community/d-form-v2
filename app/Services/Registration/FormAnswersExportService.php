@@ -5,7 +5,7 @@ namespace App\Services\Registration;
 use App\Models\Form;
 use App\Models\FormAnswer;
 use App\Models\FormField;
-use App\Services\Form\RulesBuilder;
+use App\Support\FormFieldTypeMapping;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -197,10 +197,9 @@ final class FormAnswersExportService
 
     private function isDisplayOnly(FormField $field): bool
     {
-        $metadata = $field->metadata;
-        $builderType = is_array($metadata) ? ($metadata['builderType'] ?? null) : null;
+        $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field->metadata);
 
-        return is_string($builderType) && in_array($builderType, RulesBuilder::DISPLAY_ONLY_BUILDER_TYPES, true);
+        return FormFieldTypeMapping::isDisplayOnlyBuilderType($builderType);
     }
 
     /**

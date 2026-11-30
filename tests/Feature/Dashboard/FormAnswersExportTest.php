@@ -125,6 +125,31 @@ class FormAnswersExportTest extends TestCase
         $this->assertStringContainsString('cv-alice.pdf', $content);
     }
 
+    public function test_display_only_fields_are_omitted_from_csv_export(): void
+    {
+        $owner = $this->admin();
+        $event = $this->eventOwnedBy($owner);
+        $form = $this->form($event);
+        $this->fields($form);
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'input',
+            'name' => 'intro_heading',
+            'label' => 'Introduction',
+            'order' => 0,
+            'metadata' => ['builderType' => 'heading'],
+        ]);
+
+        $response = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-csv', ['event' => $event, 'form' => $form]));
+
+        $response->assertOk();
+        $content = $response->streamedContent();
+
+        $this->assertStringContainsString('Nama Lengkap', $content);
+        $this->assertStringNotContainsString('Introduction', $content);
+    }
+
     public function test_owner_can_export_answers_zip_with_one_folder_per_submitter_and_all_files(): void
     {
         $owner = $this->admin();

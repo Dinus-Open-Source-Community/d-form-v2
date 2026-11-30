@@ -7,6 +7,7 @@ use App\Models\Form;
 use App\Models\FormAnswer;
 use App\Models\FormField;
 use App\Models\ReferralCode;
+use App\Support\FormFieldTypeMapping;
 use Illuminate\Support\Collection;
 
 /** Satu-satunya sumber hitungan harga form dan diskon referral. */
@@ -89,7 +90,7 @@ final class FormPriceService
     private function priceOf(FormField $field): ?int
     {
         $metadata = $field->metadata;
-        $builderType = $metadata instanceof Collection ? $metadata->get('builderType') : ($metadata['builderType'] ?? null);
+        $builderType = FormFieldTypeMapping::builderTypeFromMetadata($metadata);
 
         // Harga hanya milik tipe `price`; metadata harga pada tipe lain diabaikan.
         if ($builderType !== 'price') {

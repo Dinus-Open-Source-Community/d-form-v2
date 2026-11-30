@@ -8,6 +8,7 @@ use App\Rules\FormMultiDate;
 use App\Rules\JakartaDateTime;
 use App\Rules\SafeUploadFile;
 use App\Support\FieldInputPatterns;
+use App\Support\FormFieldTypeMapping;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\UploadedFile;
@@ -18,6 +19,8 @@ class RulesBuilder
 {
     private const BIRTH_DATE_TIMEZONE = 'Asia/Jakarta';
 
+    public const DISPLAY_ONLY_BUILDER_TYPES = FormFieldTypeMapping::DISPLAY_ONLY_BUILDER_TYPES;
+
     public const DIRECT_MAP = [
         'min'      => 'min',
         'max'      => 'max',
@@ -27,20 +30,11 @@ class RulesBuilder
         'max_date' => 'before_or_equal',
     ];
 
-    /**
-     *
-     * Builder block types that never produce an answer.
-     * @var list<string>
-     *
-     */
-    public const DISPLAY_ONLY_BUILDER_TYPES = ['heading', 'paragraph', 'divider', 'banner', 'image', 'price'];
-
     /** Field whose validated key must never reach `form_answers.answers`. */
     public static function isDisplayOnlyField(FormField $field): bool
     {
-        $builderType = self::metadataArray($field)['builderType'] ?? null;
-
-        if (is_string($builderType) && in_array($builderType, self::DISPLAY_ONLY_BUILDER_TYPES, true)) {
+        $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field->metadata);
+        if (FormFieldTypeMapping::isDisplayOnlyBuilderType($builderType)) {
             return true;
         }
 
@@ -69,7 +63,7 @@ class RulesBuilder
             $ruleSet = $metadata['rules'] ?? [];
             $inputSubtype = $metadata['type'] ?? null;
             $options = $metadata['options'] ?? null;
-            $builderType = $metadata['builderType'] ?? null;
+            $builderType = FormFieldTypeMapping::builderTypeFromMetadata($metadata);
 
             if (!is_array($ruleSet)) {
                 $ruleSet = [];

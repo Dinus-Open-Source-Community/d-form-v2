@@ -1,5 +1,6 @@
 # Dokumentasi perubahan — Farras
 
+- [farrasChanges30-11-2026-backend-field-type-registry.md](./farrasChanges30-11-2026-backend-field-type-registry.md) | Registry backend `builderType`, validasi builder type terdaftar, helper metadata bersama, serta parity dengan fixture kontrak.
 - [farrasChanges30-11-2026-searchable-dropdown.md](./farrasChanges30-11-2026-searchable-dropdown.md) | Validasi backend dropdown searchable berbasis ID opsi statis dan export CSV/ZIP menggunakan label opsi.
 - [farrasChanges29-11-2026-multi-date.md](./farrasChanges29-11-2026-multi-date.md) | Validasi Multi Date backend: array tanggal unik dan terurut, batas jumlah pilihan, penyimpanan array kosong opsional, serta export terbaca tanpa migration.
 - [farrasChanges29-11-2026-date-range.md](./farrasChanges29-11-2026-date-range.md) | Validasi backend rentang tanggal sebagai pasangan `[start, end]`, dukungan batas tanggal, respons JSON 422, dan ekspor jawaban yang terbaca tanpa migration.

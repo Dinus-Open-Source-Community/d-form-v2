@@ -125,7 +125,11 @@ final class FormFieldsRequestValidation
     {
         return [
             'fields.*.metadata.duplicatable' => 'nullable|boolean',
-            'fields.*.metadata.builderType' => 'nullable|string',
+            'fields.*.metadata.builderType' => [
+                'nullable',
+                'string',
+                Rule::in(FormFieldTypeMapping::builderTypes()),
+            ],
             'fields.*.metadata.validationPreset' => [
                 'nullable',
                 'string',
@@ -325,6 +329,7 @@ final class FormFieldsRequestValidation
 
                 $metadata = $field['metadata'] ?? null;
                 if (is_array($metadata)) {
+                    $builderType = FormFieldTypeMapping::builderTypeFromMetadata($metadata);
                     $fieldRules = $metadata['rules'] ?? null;
                     $fieldFormat = is_array($fieldRules) ? ($fieldRules['format'] ?? null) : null;
                     if (
@@ -350,7 +355,7 @@ final class FormFieldsRequestValidation
 
                     if (
                         $validationPreset === 'birth_date'
-                        && (($field['type'] ?? null) !== 'datePicker' || ($metadata['builderType'] ?? null) !== 'date')
+                        && (($field['type'] ?? null) !== 'datePicker' || $builderType !== 'date')
                     ) {
                         $validator->errors()->add(
                             "fields.{$index}.metadata.validationPreset",
@@ -358,7 +363,7 @@ final class FormFieldsRequestValidation
                         );
                     }
 
-                    if ($withTime && (($field['type'] ?? null) !== 'datePicker' || ($metadata['builderType'] ?? null) !== 'date')) {
+                    if ($withTime && (($field['type'] ?? null) !== 'datePicker' || $builderType !== 'date')) {
                         $validator->errors()->add(
                             "fields.{$index}.metadata.withTime",
                             'The withTime option is only valid for date fields.'
@@ -372,7 +377,7 @@ final class FormFieldsRequestValidation
                         );
                     }
 
-                    if ($isDateRange && (($field['type'] ?? null) !== 'datePicker' || ($metadata['builderType'] ?? null) !== 'date')) {
+                    if ($isDateRange && (($field['type'] ?? null) !== 'datePicker' || $builderType !== 'date')) {
                         $validator->errors()->add(
                             "fields.{$index}.metadata.range",
                             'The range option is only valid for date fields.'
@@ -386,7 +391,7 @@ final class FormFieldsRequestValidation
                         );
                     }
 
-                    if ($isMultiDate && ($metadata['builderType'] ?? null) !== 'date') {
+                    if ($isMultiDate && $builderType !== 'date') {
                         $validator->errors()->add(
                             "fields.{$index}.metadata.multiple",
                             'Multiple dates are only valid for date builder fields.'
@@ -402,7 +407,7 @@ final class FormFieldsRequestValidation
 
                     if ($isSearchableDropdown) {
                         $isDropdown = ($field['type'] ?? null) === 'select'
-                            && ($metadata['builderType'] ?? null) === 'dropdown';
+                            && $builderType === 'dropdown';
                         $isMultipleSelect = filter_var(
                             $metadata['is_multiple'] ?? false,
                             FILTER_VALIDATE_BOOLEAN,
@@ -468,7 +473,7 @@ final class FormFieldsRequestValidation
                     }
 
                     $isCountBoundSupported = in_array($field['type'] ?? null, ['input', 'textarea'], true)
-                        || ($isMultiDate && ($metadata['builderType'] ?? null) === 'date');
+                        || ($isMultiDate && $builderType === 'date');
                     if (is_array($fieldRules)) {
                         foreach (['min', 'max'] as $countBound) {
                             $bound = $fieldRules[$countBound] ?? null;
@@ -548,10 +553,8 @@ final class FormFieldsRequestValidation
 
                 $maxLength = $field['metadata']['maxLength'] ?? null;
                 if (is_numeric($maxLength)) {
-                    $builderType = is_string($field['metadata']['builderType'] ?? null)
-                        ? $field['metadata']['builderType']
-                        : '';
-                    $limit = self::MAX_LENGTH_LIMITS[$builderType] ?? null;
+                    $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field['metadata'] ?? null);
+                    $limit = self::MAX_LENGTH_LIMITS[$builderType ?? ''] ?? null;
 
                     if ($limit !== null && (int) $maxLength > $limit) {
                         $validator->errors()->add(
@@ -693,7 +696,7 @@ final class FormFieldsRequestValidation
                 continue;
             }
 
-            $builderType = $field['metadata']['builderType'] ?? null;
+            $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field['metadata'] ?? null);
 
             // Harga hanya dihitung dari tipe field `price`; tipe lain diabaikan.
             if ($builderType !== 'price') {
