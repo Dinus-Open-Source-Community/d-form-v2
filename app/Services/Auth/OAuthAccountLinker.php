@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth;
 
+use App\Enums\SocialProvider;
 use App\Models\User;
 use Laravel\Socialite\Contracts\User as SocialiteUser;
 
@@ -13,13 +14,25 @@ final class OAuthAccountLinker
     {
         $verifiedEmail = $emailVerified ? $this->normalizeEmail($googleUser->getEmail()) : null;
 
-        return $this->resolveIdentity('google_id', $googleUser, $verifiedEmail);
+        return $this->resolveIdentity(SocialProvider::Google->userColumn(), $googleUser, $verifiedEmail);
     }
 
     /** GitHub: Socialite GithubProvider meminta scope `user:email` dan hanya mengisi email dari `/user/emails` yang `primary && verified`, sehingga email non-null sudah terverifikasi. */
     public function resolveGithub(SocialiteUser $githubUser): ?User
     {
-        return $this->resolveIdentity('github_id', $githubUser, $this->normalizeEmail($githubUser->getEmail()));
+        return $this->resolveIdentity(
+            SocialProvider::Github->userColumn(),
+            $githubUser,
+            $this->normalizeEmail($githubUser->getEmail()),
+        );
+    }
+
+    /** Doscom SSO: `email_verified` pada `/userinfo` menentukan apakah email boleh dipakai. */
+    public function resolveDoscomSSO(SocialiteUser $doscomUser, bool $emailVerified): ?User
+    {
+        $verifiedEmail = $emailVerified ? $this->normalizeEmail($doscomUser->getEmail()) : null;
+
+        return $this->resolveIdentity(SocialProvider::DoscomSSO->userColumn(), $doscomUser, $verifiedEmail);
     }
 
     private function resolveIdentity(string $providerColumn, SocialiteUser $providerUser, ?string $verifiedEmail): ?User
@@ -44,7 +57,7 @@ final class OAuthAccountLinker
         if ($existing !== null) {
             $existingProviderId = $existing->getAttribute($providerColumn);
 
-            if (is_string($existingProviderId) && $existingProviderId !== $providerId) {
+            if ($existingProviderId !== null && (string) $existingProviderId !== $providerId) {
                 return null;
             }
 

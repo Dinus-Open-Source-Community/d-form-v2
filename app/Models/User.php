@@ -66,6 +66,7 @@ class User extends Authenticatable implements CanResetPasswordContract
         'avatar',
         'google_id',
         'github_id',
+        'doscom_sso_id',
         'email_verified_at',
     ];
 

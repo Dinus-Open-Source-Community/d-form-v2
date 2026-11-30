@@ -15,7 +15,7 @@ use Laravel\Socialite\Contracts\User as SocialiteUser;
  * Menghubungkan dan melepas identitas OAuth dari akun yang sudah login.
  *
  * Pemanggil wajib mengirim `$account` hasil query ulang lewat primary key, karena
- * session user tidak memuat `google_id`, `github_id`, atau `password`.
+ * session user tidak memuat `google_id`, `github_id`, `doscom_sso_id`, atau `password`.
  */
 final class OAuthConnectionService
 {

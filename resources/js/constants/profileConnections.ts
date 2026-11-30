@@ -38,4 +38,7 @@ export const PROFILE_PROVIDER_META: Readonly<Record<TProfileProvider, IProfilePr
     github: {
         label: 'GitHub',
     },
+    'doscom-sso': {
+        label: 'Doscom SSO',
+    },
 };
