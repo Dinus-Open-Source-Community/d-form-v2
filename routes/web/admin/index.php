@@ -62,10 +62,10 @@ Route::middleware(['auth', 'two-factor'])->prefix('/profile/two-factor')->name('
     Route::delete('/', [TwoFactorSettingsController::class, 'disable'])->name('disable');
 });
 Route::middleware(['auth', 'throttle:oauth-connection'])->get('/profile/connections/{provider}', [OAuthController::class, 'redirectToProvider'])
-    ->whereIn('provider', ['google', 'github'])
+    ->whereIn('provider', ['google', 'github', 'doscom-sso'])
     ->name('dashboard.profile.connection.redirect');
 Route::middleware(['auth', 'throttle:oauth-connection'])->delete('/profile/connections/{provider}', [ProfileController::class, 'destroyConnection'])
-    ->whereIn('provider', ['google', 'github'])
+    ->whereIn('provider', ['google', 'github', 'doscom-sso'])
     ->name('dashboard.profile.connection.destroy');
 Route::middleware('auth')->get('/admin/dashboard', fn () => redirect()->route('dashboard'))->name('dashboard.home');
 Route::middleware(['auth', 'organizer'])->prefix('/admin')->group(function () {
