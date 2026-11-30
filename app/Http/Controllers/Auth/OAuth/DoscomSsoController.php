@@ -8,7 +8,7 @@ use App\Services\Auth\OAuthAccountLinker;
 use Laravel\Socialite\Contracts\User as SocialiteUser;
 use Laravel\Socialite\Two\User as SocialiteTwoUser;
 
-class DoscomSSOController extends BaseOAuthController
+class DoscomSsoController extends BaseOAuthController
 {
     protected function provider(): SocialProvider
     {

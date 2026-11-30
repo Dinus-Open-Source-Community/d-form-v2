@@ -15,7 +15,13 @@ class DoscomSsoProvider extends AbstractProvider implements ProviderInterface
 
     protected function getBaseUrl(): string
     {
-        return rtrim((string) config('services.'.SocialProvider::DoscomSSO->value.'.base_url'), '/');
+        $baseUrl = rtrim((string) config('services.'.SocialProvider::DoscomSSO->value.'.base_url'), '/');
+
+        if ($baseUrl === '') {
+            throw new \RuntimeException('Doscom SSO base_url is not configured.');
+        }
+
+        return $baseUrl;
     }
 
     protected function getAuthUrl($state): string
