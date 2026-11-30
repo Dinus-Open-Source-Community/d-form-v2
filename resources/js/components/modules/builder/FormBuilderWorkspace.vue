@@ -22,6 +22,10 @@ const props = withDefaults(
         imageUploadUrl?: string;
         /** Fitur referral aktif; menampilkan blok kode referral di kanvas. */
         referralEnabled?: boolean;
+        /** Preview banner dari controller halaman; satu sumber untuk kanvas. */
+        bannerPreviewSrc: string;
+        /** Baris aksi mobile milik workspace; false saat layout halaman menyediakannya. */
+        mobileActions?: boolean;
     }>(),
     {
         processing: false,
@@ -29,6 +33,7 @@ const props = withDefaults(
         fieldErrors: () => ({}),
         imageUploadUrl: '',
         referralEnabled: false,
+        mobileActions: true,
     }
 );
 
@@ -95,7 +100,9 @@ defineExpose({
         :class="[
             'relative flex min-h-0 flex-col overflow-hidden',
             shellHeightClass,
-            '[--builder-fab-offset:9.25rem] sm:[--builder-fab-offset:5.25rem]',
+            props.mobileActions
+                ? '[--builder-fab-offset:9.25rem] sm:[--builder-fab-offset:5.25rem]'
+                : '[--builder-fab-offset:0.75rem]',
         ]"
     >
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
@@ -117,7 +124,7 @@ defineExpose({
                     v-model:form-title="formTitle"
                     v-model:form-description="formDescription"
                     v-model:banner="banner"
-                    :banner-preview-src="wb.bannerPreviewSrc"
+                    :banner-preview-src="props.bannerPreviewSrc"
                     :title-error="fieldErrors.title"
                     :description-error="fieldErrors.description"
                     :is-empty="wb.isCurrentSectionEmpty"
@@ -156,6 +163,7 @@ defineExpose({
             </main>
 
             <div
+                v-if="props.mobileActions"
                 class="mx-auto flex w-full max-w-[480px] flex-col gap-2 px-4 pt-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:hidden"
             >
                 <slot name="mobile-actions" />

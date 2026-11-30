@@ -52,8 +52,10 @@ const props = withDefaults(
     }
 );
 
-defineEmits<{
+const emit = defineEmits<{
     toggleVisibility: [value: string, checked: boolean];
+    /** Tujuan baru; aturan metadata + field sistem DU dimiliki controller halaman. */
+    purposeChange: [purpose: TFormPurpose];
 }>();
 
 const isRegistrationPurpose = computed(() => formMetadata.value.purpose === 'registration');
@@ -74,10 +76,10 @@ const purposeOptions: SimpleSelectOption[] = [
     { value: 'registration', label: 'Pendaftaran' },
     { value: 'answer_collection', label: 'Pengumpulan Jawaban' },
     { value: 'feedback', label: 'Feedback' },
-    { value: 'd_kelas', label: 'D-Kelas (terkunci)' },
+    { value: 'd_kelas', label: 'D-Kelas' },
 ];
 
-/** D-Kelas permanen: tujuan tidak boleh diubah dari pengaturan. */
+/** D-Kelas memakai registration mode dan tidak bisa menerima pengisian tanpa login. */
 const isDKelasPurpose = computed<boolean>(() => formMetadata.value.purpose === 'd_kelas');
 
 const requiresFormOptions = computed<SimpleSelectOption[]>(() => [
@@ -98,11 +100,7 @@ function onPurposeChange(value: string): void {
 
     if (purpose === undefined) return;
 
-    // Tujuan selain pendaftaran selalu single; server menegakkan aturan yang sama.
-    formMetadata.value =
-        purpose === 'registration'
-            ? { ...formMetadata.value, purpose }
-            : { ...formMetadata.value, purpose, registration_mode: 'single', max_team_size: null, team_size: null };
+    emit('purposeChange', purpose);
 }
 
 function onRequiresFormChange(value: string): void {
@@ -232,11 +230,10 @@ function vString(v: unknown): string {
                     :id="`${idPrefix}-purpose`"
                     class="border-border/80 bg-background/80 h-10 w-full text-xs sm:text-sm"
                     aria-label="Tujuan form"
-                    :disabled="isDKelasPurpose"
                     @update:model-value="onPurposeChange"
                 />
                 <p class="text-muted-foreground text-xs leading-snug">
-                    Form pendaftaran memakai kuota & jendela daftar acara. Form lainnya tidak.
+                    Form pendaftaran dan D-Kelas memakai kuota & jendela daftar acara. Form lainnya tidak.
                 </p>
             </div>
 

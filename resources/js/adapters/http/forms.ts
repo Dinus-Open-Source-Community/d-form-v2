@@ -13,6 +13,7 @@ import type { TFormPurpose } from '@/types/form';
 import type { IBackendField, TBackendFieldType } from '@/types/form-builder';
 import type { THttpMethod, IUploadTransferOptions } from '@/types/http';
 import { isPersistableImageUrl } from '@/lib/urlPolicy';
+import type { IFormSharePayload } from '@/types/formShare';
 
 /** Respons upload gambar builder: `path` internal dan `url` publik. */
 export interface IBuilderImageUploadResult {
@@ -164,6 +165,35 @@ export interface IFormDraftResult {
     editUrl: string;
     form: IForm;
     fields: IBackendField[];
+    formShare: IFormSharePayload | null;
+}
+
+function readFormShare(value: unknown): IFormSharePayload | null {
+    if (!isRecord(value)) return null;
+
+    const participantPath = value.participant_path;
+    const adminPath = value.admin_path;
+    const barcodePath = value.barcode_path;
+    const updateUrl = value.update_url;
+    const shortPath = value.short_path;
+    const alias = value.alias;
+
+    if (typeof participantPath !== 'string' || participantPath === '') return null;
+    if (typeof adminPath !== 'string' || adminPath === '') return null;
+    if (typeof barcodePath !== 'string' || barcodePath === '') return null;
+    if (typeof updateUrl !== 'string' || updateUrl === '') return null;
+    if (shortPath !== null && typeof shortPath !== 'string') return null;
+    if (alias !== null && typeof alias !== 'string') return null;
+
+    return {
+        participant_path: participantPath,
+        admin_path: adminPath,
+        short_path: shortPath,
+        barcode_path: barcodePath,
+        update_url: updateUrl,
+        alias,
+        can_share_participant: value.can_share_participant === true,
+    };
 }
 
 /** Guard header form dari body draf (`formToInertia()`). */
@@ -195,7 +225,7 @@ function readDraftForm(value: unknown): IForm | null {
     };
 }
 
-/** Guard satu baris field backend (`formFieldToInertia()`). */
+/** Guard satu baris field backend. */
 function readDraftField(value: unknown): IBackendField | null {
     if (!isRecord(value)) return null;
 
@@ -257,7 +287,7 @@ export async function requestFormDraft(url: string, payload: IFormDraftRequest):
             }
         }
 
-        return { formId: form.id, editUrl, form, fields };
+        return { formId: form.id, editUrl, form, fields, formShare: readFormShare(body.form_share) };
     });
 }
 

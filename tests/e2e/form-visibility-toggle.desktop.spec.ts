@@ -1,8 +1,13 @@
 import type { Page } from '@playwright/test';
 import { runArtisanCommand } from './support/artisan';
+import { readEnvironment } from './support/environment';
 import { expect, test } from './support/fixtures';
 
-test.use({ fixtureFormCount: 1, fixtureFieldCount: 1 });
+test.use({
+    fixtureFormCount: 1,
+    fixtureFieldCount: 1,
+    fixtureOwnerEmail: readEnvironment().adminEmail,
+});
 
 /** Endpoint settings form; autosave memakai PUT ke path ini. */
 const FORM_SETTINGS_PUT = /\/admin\/events\/[^/]+\/forms\/[^/]+$/;
@@ -51,28 +56,26 @@ test.describe('visibility form di halaman edit', () => {
         const participant = page.getByRole('button', { name: 'Participant', exact: true });
         await expect(participant).toHaveAttribute('aria-pressed', 'false');
 
-        // Visibilitas bukan bagian kanal autosave header/fields: tidak ada PUT saat klik.
-        let readonlyPuts = 0;
-        page.on('request', (request): void => {
-            if (request.method() === 'PUT' && FORM_SETTINGS_PUT.test(new URL(request.url()).pathname)) {
-                readonlyPuts += 1;
-            }
-        });
+        // Form published dengan header lengkap: perubahan visibilitas ikut autosave.
+        const autosaved = page.waitForResponse(
+            (response): boolean =>
+                response.request().method() === 'PUT' && FORM_SETTINGS_PUT.test(new URL(response.url()).pathname),
+            { timeout: 30_000 }
+        );
 
         await participant.click();
         await expect(participant).toHaveAttribute('aria-pressed', 'true');
+        expect((await autosaved).status()).toBe(200);
+        await expect(page.getByTestId('autosave-status')).toContainText('Tersimpan');
 
-        await page.waitForTimeout(1_200);
-        expect(readonlyPuts, 'visibilitas menunggu simpan manual').toBe(0);
-
-        // Simpan manual (Save All) mempersist header + visibilitas.
+        // Simpan manual (Simpan) mempersist header + visibilitas yang sama.
         const settingsSaved = page.waitForResponse(
             (response): boolean =>
                 response.request().method() === 'PUT' && FORM_SETTINGS_PUT.test(new URL(response.url()).pathname),
             { timeout: 30_000 }
         );
 
-        await page.getByRole('button', { name: 'Save All' }).click();
+        await page.getByRole('button', { name: 'Simpan' }).click();
         // Inertia menjawab 303 (redirect) untuk PUT manual; 200 juga sah bila tanpa redirect.
         expect([200, 303]).toContain((await settingsSaved).status());
 

@@ -1,7 +1,7 @@
 import { computed, type ComputedRef, type Ref } from 'vue';
 import { persistFormSnapshotKeepalive, saveFormFields, updateFormSettings } from '@/adapters/http/forms';
 import { describeRequestErrorMessage, isHttpRequestError } from '@/adapters/http/httpError';
-import { useAutosaveSync, type TAutosaveStatus } from '@/hooks/useAutosaveSync';
+import { useAutosaveSync, type TAutosaveSaveResult, type TAutosaveStatus } from '@/hooks/useAutosaveSync';
 import { useToastNotifications } from '@/hooks/useToastNotifications';
 import { builderPendingUploads } from '@/hooks/useBuilderImageUpload';
 import { toBackendFields } from '@/components/modules/builder/fieldMapping';
@@ -9,15 +9,21 @@ import type { IFormBannerState } from '@/components/modules/builder/formBanner';
 import { classifyAutosaveFailure } from '@/lib/autosaveFailure';
 import {
     buildFormBuilderSettingsPayload,
-    buildHeaderAutosavePayload,
+    buildFormBuilderSettingsValues,
     buildHeaderKeepalivePayload,
+    collectChangedSettings,
     isFormBuilderHeaderComplete,
     type IFormBuilderDraftState,
+    type TFormBuilderSettingsValues,
 } from '@/lib/formBuilderAutosave';
 import type { IBackendField, IBuilderField } from '@/types/form-builder';
 import type { IFormRegistrationMetadata } from '@/types/form';
 
-export interface IFormBuilderAutosaveModels {
+/**
+ * Satu model state builder untuk create, edit, dan wizard. Tidak ada model kedua:
+ * halaman memakai ref yang sama untuk workspace, settings pane, dan autosave.
+ */
+export interface IFormBuilderPageModels {
     formTitle: Ref<string>;
     formDescription: Ref<string>;
     successContent: Ref<string>;
@@ -34,7 +40,7 @@ export interface IFormBuilderAutosaveEndpoints {
 }
 
 export interface IUseFormBuilderAutosaveOptions {
-    models: IFormBuilderAutosaveModels;
+    models: IFormBuilderPageModels;
     endpoints: ComputedRef<IFormBuilderAutosaveEndpoints | null>;
     isDraft?: boolean | ComputedRef<boolean>;
     debounceMs?: number;
@@ -52,7 +58,6 @@ export interface IUseFormBuilderAutosaveResult {
     resume: () => void;
     markSaved: () => void;
     schedule: () => void;
-    buildSnapshot: () => string;
     buildSettingsPayload: (options?: {
         publish?: boolean;
         autosave?: boolean;
@@ -115,14 +120,32 @@ export function useFormBuilderAutosave(options: IUseFormBuilderAutosaveOptions):
         });
     }
 
-    /** Banner punya endpoint/form-header sendiri; field sync hanya mengirim canvas fields. */
-    const buildFieldsPayload = (): IBackendField[] => toBackendFields([...options.models.formFields.value]);
+    /** Signature daftar field; pemetaan backend hanya dibuat saat benar-benar berubah. */
+    const buildFieldsSignature = (state: IFormBuilderDraftState): string => JSON.stringify(state.fields);
+    const buildFieldsPayload = (fields?: readonly IBuilderField[]): IBackendField[] =>
+        toBackendFields([...(fields ?? options.models.formFields.value)]);
     const isHeaderComplete = (): boolean => isFormBuilderHeaderComplete(readState());
     const buildSettingsPayload = (
         settingsOptions: { publish?: boolean; autosave?: boolean; fields?: unknown[] } = {}
     ) => buildFormBuilderSettingsPayload(readState(), settingsOptions);
     const enabled = computed<boolean>(() => options.endpoints.value !== null && (options.enabled?.value ?? true));
-    let savedHeaderSnapshot = buildHeaderSnapshot(readState());
+
+    /** Baseline "sudah tersimpan": autosave hanya mengirim yang berbeda dari snapshot ini. */
+    let savedSettings: Partial<TFormBuilderSettingsValues> = {};
+    let savedFieldsSignature = '';
+    let savedHeaderSnapshot = '';
+
+    function resetSavedBaselines(state: IFormBuilderDraftState = readState()): void {
+        savedSettings = buildFormBuilderSettingsValues(state);
+        savedFieldsSignature = buildFieldsSignature(state);
+        savedHeaderSnapshot = buildHeaderSnapshot(state);
+    }
+
+    resetSavedBaselines();
+
+    // Baseline tidak lagi di-reset saat `enabled` berubah: reset di titik itu menimpa
+    // edit yang diketik sebelum draf siap. Controller memanggil `markSaved()` setelah
+    // hidrasi agar snapshot server menjadi baseline tanpa membuang perubahan lokal.
 
     function handleFailure(error: unknown): void {
         const status = isHttpRequestError(error) ? error.status : null;
@@ -137,23 +160,41 @@ export function useFormBuilderAutosave(options: IUseFormBuilderAutosaveOptions):
         throw new Error(describeRequestErrorMessage(error, 'Gagal menyimpan form otomatis.'));
     }
 
-    async function saveSnapshot(): Promise<void> {
+    async function saveSnapshot(): Promise<TAutosaveSaveResult | void> {
         const endpoints = options.endpoints.value;
         if (endpoints === null) return;
 
-        try {
-            await saveFormFields(endpoints.fieldsUrl, buildFieldsPayload());
-            if (isDraftForm()) {
-                await updateFormSettings(endpoints.settingsUrl, buildHeaderAutosavePayload(readState()));
-            } else {
-                const state = readState();
-                const headerSnapshot = buildHeaderSnapshot(state);
+        const state = readState();
 
-                if (headerSnapshot !== savedHeaderSnapshot && isFormBuilderHeaderComplete(state)) {
-                    await updateFormSettings(endpoints.settingsUrl, buildFormBuilderSettingsPayload(state));
-                    savedHeaderSnapshot = headerSnapshot;
-                }
+        try {
+            // Kanal field hanya dikirim saat daftar berubah: payload besar tidak ikut
+            // di setiap ketikan header, dan tidak ada dua salinan field dalam satu siklus.
+            const fieldsSignature = buildFieldsSignature(state);
+            if (fieldsSignature !== savedFieldsSignature) {
+                await saveFormFields(endpoints.fieldsUrl, buildFieldsPayload(state.fields));
+                savedFieldsSignature = fieldsSignature;
             }
+
+            if (isDraftForm()) {
+                const changedSettings = collectChangedSettings(buildFormBuilderSettingsValues(state), savedSettings);
+
+                if (Object.keys(changedSettings).length > 0) {
+                    await updateFormSettings(endpoints.settingsUrl, { ...changedSettings, autosave: true });
+                    savedSettings = { ...savedSettings, ...changedSettings };
+                }
+
+                return;
+            }
+
+            const headerSnapshot = buildHeaderSnapshot(state);
+
+            if (headerSnapshot === savedHeaderSnapshot) return;
+
+            // Published wajib header lengkap; jangan klaim tersimpan bila belum bisa dikirim.
+            if (!isFormBuilderHeaderComplete(state)) return 'skipped';
+
+            await updateFormSettings(endpoints.settingsUrl, buildFormBuilderSettingsPayload(state));
+            savedHeaderSnapshot = headerSnapshot;
         } catch (error) {
             handleFailure(error);
         }
@@ -163,12 +204,12 @@ export function useFormBuilderAutosave(options: IUseFormBuilderAutosaveOptions):
         const endpoints = options.endpoints.value;
         if (endpoints === null) return;
         const state = readState();
+        const fieldsDirty = buildFieldsSignature(state) !== savedFieldsSignature;
+
         persistFormSnapshotKeepalive({
-            fieldsUrl: endpoints.fieldsUrl,
-            fields: buildFieldsPayload(),
-            settingsUrl: endpoints.settingsUrl,
+            ...(fieldsDirty ? { fieldsUrl: endpoints.fieldsUrl, fields: buildFieldsPayload(state.fields) } : {}),
             ...(isDraftForm()
-                ? buildHeaderKeepalivePayload(state, endpoints, { isDraft: true })
+                ? buildHeaderKeepalivePayload(state, endpoints, { isDraft: true, savedSettings })
                 : buildHeaderSnapshot(state) !== savedHeaderSnapshot
                   ? buildHeaderKeepalivePayload(state, endpoints, { isDraft: false })
                   : {}),
@@ -176,7 +217,7 @@ export function useFormBuilderAutosave(options: IUseFormBuilderAutosaveOptions):
     }
 
     function markSaved(): void {
-        savedHeaderSnapshot = buildHeaderSnapshot(readState());
+        resetSavedBaselines();
         sync.markSaved();
     }
 
@@ -200,7 +241,6 @@ export function useFormBuilderAutosave(options: IUseFormBuilderAutosaveOptions):
         resume: sync.resume,
         markSaved,
         schedule: sync.schedule,
-        buildSnapshot: () => JSON.stringify(readState()),
         buildSettingsPayload,
         buildFieldsPayload,
         isHeaderComplete,

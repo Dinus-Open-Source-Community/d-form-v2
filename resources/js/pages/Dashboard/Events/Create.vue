@@ -1,28 +1,33 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { resolveBuilderImageUploadUrl } from '@/adapters/http/forms';
 import { removeStorage } from '@/adapters/browser/storage';
 import { useToastNotifications } from '@/hooks/useToastNotifications';
 import DashboardFocusLayout from '@/layouts/DashboardFocusLayout.vue';
+import FormBuilderLayout from '@/layouts/FormBuilderLayout.vue';
 import EventDashboardForm from '@/components/modules/dashboard/events/EventDashboardForm.vue';
 import EventWizardStepper from '@/components/modules/dashboard/events/EventWizardStepper.vue';
-import FormBuilderEditorTabs from '@/components/modules/builder/FormBuilderEditorTabs.vue';
 import FormBuilderWorkspace from '@/components/modules/builder/FormBuilderWorkspace.vue';
+import { FORM_VISIBILITY_OPTIONS } from '@/components/modules/builder/formBuilderPalette';
 import ConfirmationModal from '@/components/core/ConfirmationModal.vue';
 import { Button } from '@/components/ui/button';
-import { AutosaveStatus } from '@/components/ui/autosave-status';
 import { Loader2 } from 'lucide-vue-next';
 import { setTopbar } from '@/hooks/useDashboardTopbar';
 import { destroy as destroyEvent } from '@/actions/App/Http/Controllers/Dashboard/Events/EventController';
 import { update as updateForm } from '@/actions/App/Http/Controllers/Dashboard/Events/Forms/FormController';
 import { __invoke as postFields } from '@/actions/App/Http/Controllers/Dashboard/Events/Forms/FieldOperationController';
-import { useFormBuilderAutosave } from '@/hooks/useFormBuilderAutosave';
-import type { IFormBuilderAutosaveEndpoints } from '@/hooks/useFormBuilderAutosave';
-import { fromBackendField, type IBackendField } from '@/components/modules/builder/fieldMapping';
-import { defaultFormBannerState, extractFormBannerFromBuilderFields } from '@/components/modules/builder/formBanner';
-import { emptyFormRegistrationMetadata, parseFormRegistrationMetadata } from '@/lib/formRegistrationMetadata';
-import type { IBuilderField } from '@/types/form-builder';
+import { useFormBuilderPage, type IFormBuilderEntrySnapshot } from '@/hooks/useFormBuilderPage';
+import { useFormShareActions } from '@/hooks/useFormShareActions';
+import FormShareDialog from '@/components/modules/dashboard/FormShareDialog.vue';
+import FormReferralSettingsCard from '@/components/modules/builder/FormReferralSettingsCard.vue';
+import FormSchedulePanel from '@/components/modules/builder/FormSchedulePanel.vue';
+import type { IFormSharePayload } from '@/types/formShare';
+import type { IReferralPayload } from '@/types/referral';
+import type { IFormSession } from '@/types/form';
+import { useFormReferralCodes } from '@/hooks/useFormReferralCodes';
+import type { IBackendField } from '@/components/modules/builder/fieldMapping';
+import type { IFormBuilderCapabilities, IFormBuilderEndpoints } from '@/types/form-builder';
 import { routes } from '@/lib/routes';
 
 defineOptions({ layout: DashboardFocusLayout });
@@ -40,6 +45,9 @@ interface WizardDraftForm {
     banner_caption: string | null;
     metadata: unknown;
     fields: IBackendField[];
+    form_share: IFormSharePayload | null;
+    referral: IReferralPayload;
+    sessions: IFormSession[];
 }
 
 interface WizardDraftEvent extends IEvent {
@@ -66,6 +74,38 @@ const step = ref<'event' | 'forms'>(
 const draftEvent = computed<WizardDraftEvent | null>(() => props.draftEvent ?? null);
 const draftForm = computed<WizardDraftForm | null>(() => draftEvent.value?.forms?.[0] ?? null);
 const eventFormRef = ref<InstanceType<typeof EventDashboardForm> | null>(null);
+const isShareDialogOpen = ref(false);
+
+const EMPTY_SHARE: IFormSharePayload = {
+    participant_path: '',
+    admin_path: '',
+    short_path: null,
+    barcode_path: '',
+    update_url: '',
+    alias: null,
+    can_share_participant: false,
+};
+
+const shareActions = useFormShareActions(EMPTY_SHARE);
+
+const referralState = computed<IReferralPayload>(
+    () => draftForm.value?.referral ?? { enabled: false, codes: [], usage_url: '' }
+);
+const sessionsState = computed<IFormSession[]>(() => draftForm.value?.sessions ?? []);
+
+const referralCodes = useFormReferralCodes({
+    eventId: draftEvent.value?.id ?? '',
+    formId: () => draftForm.value?.id ?? '',
+    payload: () => referralState.value,
+    currentPath: () => '',
+    reloadKeys: ['draftEvent'],
+});
+const draftShare = computed<IFormSharePayload | null>(() => draftForm.value?.form_share ?? null);
+const shareEnabled = computed<boolean>(() => draftShare.value !== null);
+
+watch(draftShare, (payload): void => {
+    if (payload !== null) shareActions.payload.value = payload;
+});
 
 onMounted(() => {
     setTopbar({ title: 'Buat acara', subtitle: 'Detail acara & formulir pendaftaran' });
@@ -84,88 +124,90 @@ watch(
     }
 );
 
-// ── Step forms: builder state (hydrate dari draftForm) ──────────
-/** Tab step formulir: kanvas editor atau pengaturan form (tanpa tab jawaban). */
-type TWizardFormTab = 'editor' | 'settings';
+// ── Step forms: builder memakai controller + layout bersama create/edit ──
+const capabilities: IFormBuilderCapabilities = {
+    answers: false,
+    publish: false,
+    share: false,
+    schedule: false,
+    referral: false,
+    history: true,
+    draftBootstrap: false,
+};
 
-const activeFormTab = ref<TWizardFormTab>('editor');
 /** Ref workspace: Pratinjau dipicu dari bar aksi wizard, bukan dari toolbar builder. */
 const workspaceRef = ref<InstanceType<typeof FormBuilderWorkspace> | null>(null);
-const formTitle = ref<string>('');
-const formDescription = ref<string>('');
-const successContent = ref<string>('');
-const closedAt = ref<string>('');
-const visibleFor = ref<string[]>([]);
-const bannerState = ref(defaultFormBannerState());
-const formFields = ref<IBuilderField[]>([]);
-const formMetadata = ref(emptyFormRegistrationMetadata());
 
-function hydrateBuilder(): void {
-    const f = draftForm.value;
-    if (!f) return;
-    formTitle.value = f.title;
-    formDescription.value = f.description ?? '';
-    successContent.value = f.success_content ?? '';
-    closedAt.value = f.closed_at ?? '';
-    visibleFor.value = [...(f.visible_for ?? [])];
-    formMetadata.value = parseFormRegistrationMetadata(f.metadata);
+/** Endpoint builder; `null` sampai draf event membawa form id. */
+const endpoints = computed<IFormBuilderEndpoints>(() => {
+    const eventId = draftEvent.value?.id;
+    const formId = draftForm.value?.id;
+    if (!eventId || !formId) return { fieldsUrl: null, settingsUrl: null, imageUploadUrl: null };
 
-    const raw: IBackendField[] = JSON.parse(JSON.stringify(f.fields ?? []));
-    raw.sort((a, b) => a.order - b.order);
-    const mapped = raw.map((bf) => fromBackendField(bf));
-    const { banner: syntheticBanner, canvasFields } = extractFormBannerFromBuilderFields(mapped);
-    bannerState.value.id = syntheticBanner.id;
-    bannerState.value.bannerUrl = f.banner_url ?? syntheticBanner.bannerUrl;
-    bannerState.value.caption = f.banner_caption ?? syntheticBanner.caption;
-    bannerState.value.bannerFileName = syntheticBanner.bannerFileName;
-    formFields.value = canvasFields;
-}
+    return {
+        fieldsUrl: postFields({ event: eventId, form: formId }).url,
+        settingsUrl: updateForm({ event: eventId, form: formId }).url,
+        imageUploadUrl: resolveBuilderImageUploadUrl(eventId, formId),
+    };
+});
+
+/** Snapshot server yang dihidrasi controller; tidak ada hidrasi manual di page. */
+const draftSnapshot = computed<IFormBuilderEntrySnapshot | null>(() => {
+    const form = draftForm.value;
+    if (!form) return null;
+
+    return {
+        formId: form.id,
+        form: {
+            title: form.title,
+            description: form.description ?? '',
+            success_content: form.success_content,
+            closed_at: form.closed_at,
+            visible_for: form.visible_for ?? [],
+            banner_url: form.banner_url,
+            banner_caption: form.banner_caption,
+            metadata: form.metadata,
+        },
+        fields: form.fields ?? [],
+    };
+});
+
+const builder = useFormBuilderPage({
+    mode: 'wizard',
+    capabilities,
+    endpoints,
+    isDraft: true,
+    loadEntry: async (): Promise<IFormBuilderEntrySnapshot | null> => draftSnapshot.value,
+    duCoursesUrl: routes.admin.duCourses.index,
+    onError: (message) => notifyAutosaveFailure(message, retryAutosave),
+});
+
+const {
+    activeTab,
+    allowedTabs,
+    selectTab,
+    fieldErrors,
+    builderEmpty,
+    bannerPreviewSrc,
+    autosaveStatus,
+    headerIncomplete,
+    canUndo,
+    canRedo,
+} = builder;
+const { formTitle, formDescription, successContent, closedAt, visibleFor, banner, formFields, formMetadata } =
+    builder.models;
 
 watch(
-    () => draftForm.value?.id,
-    () => {
-        if (step.value === 'forms') hydrateBuilder();
+    () => (step.value === 'forms' ? (draftForm.value?.id ?? null) : null),
+    (formId) => {
+        if (formId !== null) void builder.ensureEntry();
     },
     { immediate: true }
 );
 
-// ── Autosave global (optimistik + debounce 800ms): SEMUA mutasi builder ──
-// Bentuk snapshot/payload dan seluruh glue simpan ada di `useFormBuilderAutosave`
-// (satu implementasi untuk halaman create, edit, dan wizard ini).
-const autosaveEndpoints = computed<IFormBuilderAutosaveEndpoints | null>(() => {
-    const eventId = draftEvent.value?.id;
-    const formId = draftForm.value?.id;
-    if (!eventId || !formId) return null;
-    return {
-        fieldsUrl: postFields({ event: eventId, form: formId }).url,
-        settingsUrl: updateForm({ event: eventId, form: formId }).url,
-    };
-});
-
-const autosave = useFormBuilderAutosave({
-    models: {
-        formTitle,
-        formDescription,
-        successContent,
-        closedAt,
-        visibleFor,
-        banner: bannerState,
-        formFields,
-        formMetadata,
-    },
-    endpoints: autosaveEndpoints,
-    onError: (message) => notifyAutosaveFailure(message, () => void autosave.retry()),
-});
-/** Endpoint upload gambar builder `POST {form}/images` (multipart field `image`). */
-const builderImageUploadUrl = computed(() => {
-    const eventId = draftEvent.value?.id;
-    const formId = draftForm.value?.id;
-    if (!eventId || !formId) return '';
-    return resolveBuilderImageUploadUrl(eventId, formId);
-});
-
-const saveState = autosave.status;
-const flushPending = (): Promise<void> => autosave.flush();
+function retryAutosave(): void {
+    void builder.retryAutosave();
+}
 
 /**
  * Semua jalan keluar dari step form wajib menunggu `flush()` autosave (single-flight).
@@ -183,8 +225,8 @@ async function afterFinalFlush(action: TLeaveStepAction, navigate: () => void): 
     leavingFormStep.value = true;
     activeExitAction.value = action;
     try {
-        await flushPending();
-        if (saveState.value === 'error') {
+        await builder.flush();
+        if (autosaveStatus.value === 'error') {
             showErrorToast('Perubahan terakhir belum tersimpan. Periksa koneksi lalu coba lagi.', {
                 title: 'Gagal menyimpan',
             });
@@ -197,12 +239,6 @@ async function afterFinalFlush(action: TLeaveStepAction, navigate: () => void): 
         activeExitAction.value = null;
     }
 }
-
-onUnmounted(() => {
-    // Jaring pengaman untuk keluar tanpa tombol eksplisit (mis. tombol back browser).
-    // No-op saat tidak ada edit tertunda, sehingga tidak menggandakan save navigasi.
-    void autosave.flush();
-});
 
 // ── Navigasi ────────────────────────────────────────────────────
 function goBackToEvent(): void {
@@ -243,16 +279,31 @@ function clearDraftCache(): void {
 // ── Selesai ─────────────────────────────────────────────────────
 const finishing = ref(false);
 
-function finishWizard(): void {
+async function finishWizard(): Promise<void> {
     const eventId = draftEvent.value?.id;
     if (!eventId || finishing.value) return;
     finishing.value = true;
-    void afterFinalFlush('finish', () => {
+    activeExitAction.value = 'finish';
+    try {
+        if (draftEvent.value?.status === 'published') {
+            // Event published tanpa form published = form tak pernah tampil ke peserta.
+            // `save('publish')` memvalidasi header lengkap dan memindahkan tab ke error.
+            if (!(await builder.save('publish'))) return;
+        } else {
+            await builder.flush();
+            if (autosaveStatus.value === 'error') {
+                showErrorToast('Perubahan terakhir belum tersimpan. Periksa koneksi lalu coba lagi.', {
+                    title: 'Gagal menyimpan',
+                });
+                return;
+            }
+        }
         clearDraftCache();
         router.visit(routes.admin.events.show(eventId));
-    }).finally(() => {
+    } finally {
         finishing.value = false;
-    });
+        activeExitAction.value = null;
+    }
 }
 
 function skipWizard(): void {
@@ -297,9 +348,6 @@ const steps = [
 ];
 const currentIndex = computed(() => (step.value === 'forms' ? 1 : 0));
 
-/** Sama dengan `wb.isEmpty` di workspace: kanvas belum punya field. */
-const builderEmpty = computed<boolean>(() => formFields.value.length === 0);
-
 function requestPreview(): void {
     workspaceRef.value?.showPreview();
 }
@@ -308,7 +356,7 @@ function requestPreview(): void {
 <template>
     <Head title="Buat acara" />
 
-    <div class="flex flex-col gap-5">
+    <div class="flex min-h-0 flex-1 flex-col gap-5">
         <EventDashboardForm
             v-if="step === 'event'"
             ref="eventFormRef"
@@ -335,69 +383,128 @@ function requestPreview(): void {
             </template>
         </EventDashboardForm>
 
-        <template v-else-if="step === 'forms' && draftEvent">
-            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-                <div class="flex min-w-0 items-center gap-4">
-                    <EventWizardStepper :steps="steps" :active-index="currentIndex" />
-                    <AutosaveStatus :status="saveState" variant="inline" @retry="autosave.retry" />
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <Button variant="outline" :disabled="leavingFormStep" @click="goBackToEvent">
-                        <Loader2 v-if="activeExitAction === 'back'" class="size-4 animate-spin" aria-hidden="true" />
-                        Kembali ke event
-                    </Button>
-                    <Button variant="outline" :disabled="leavingFormStep" @click="skipWizard">
-                        <Loader2 v-if="activeExitAction === 'skip'" class="size-4 animate-spin" aria-hidden="true" />
-                        Lewati
-                    </Button>
-                    <Button
-                        variant="outline"
-                        class="border-destructive/30 text-destructive hover:bg-destructive/10"
-                        :disabled="leavingFormStep"
-                        @click="showCancelModal = true"
-                    >
-                        Batalkan
-                    </Button>
-                    <Button
-                        variant="outline"
-                        class="border-border/80 bg-background/90"
-                        :disabled="builderEmpty"
-                        aria-label="Pratinjau formulir"
-                        @click="requestPreview"
-                    >
-                        Pratinjau
-                    </Button>
-                    <Button :disabled="finishing || leavingFormStep" @click="finishWizard">
-                        <Loader2 v-if="finishing" class="size-4 animate-spin" aria-hidden="true" />
-                        <template v-else>Selesai</template>
-                    </Button>
-                </div>
-            </div>
+        <FormBuilderLayout
+            v-else-if="step === 'forms' && draftEvent"
+            v-model:closed-at="closedAt"
+            v-model:visible-for="visibleFor"
+            v-model:form-metadata="formMetadata"
+            v-model:success-content="successContent"
+            :active-tab="activeTab"
+            :tabs="allowedTabs"
+            :field-errors="fieldErrors"
+            :autosave-status="autosaveStatus"
+            :header-incomplete="headerIncomplete"
+            :capabilities="capabilities"
+            :processing="finishing || leavingFormStep"
+            save-label="Selesai"
+            :preview-disabled="builderEmpty"
+            :can-undo="canUndo"
+            :can-redo="canRedo"
+            :visibility-options="FORM_VISIBILITY_OPTIONS"
+            :share-enabled="shareEnabled"
+            :share-loading="draftShare === null"
+            @update:active-tab="selectTab"
+            @retry-autosave="retryAutosave"
+            @save="finishWizard"
+            @preview="requestPreview"
+            @undo="builder.undo"
+            @redo="builder.redo"
+            @purpose-change="builder.setPurpose"
+            @share="isShareDialogOpen = true"
+        >
+            <template #header>
+                <EventWizardStepper :steps="steps" :active-index="currentIndex" />
+            </template>
 
-            <FormBuilderEditorTabs
-                v-model:active-tab="activeFormTab"
-                v-model:closed-at="closedAt"
-                v-model:visible-for="visibleFor"
-                v-model:form-metadata="formMetadata"
-                v-model:success-content="successContent"
-                id-prefix="wizard"
-            >
+            <template #actions>
+                <Button variant="outline" size="sm" :disabled="leavingFormStep" @click="goBackToEvent">
+                    <Loader2 v-if="activeExitAction === 'back'" class="size-4 animate-spin" aria-hidden="true" />
+                    Kembali ke event
+                </Button>
+                <Button variant="outline" size="sm" :disabled="leavingFormStep" @click="skipWizard">
+                    <Loader2 v-if="activeExitAction === 'skip'" class="size-4 animate-spin" aria-hidden="true" />
+                    Lewati
+                </Button>
+                <Button
+                    variant="outline"
+                    size="sm"
+                    class="border-destructive/30 text-destructive hover:bg-destructive/10"
+                    :disabled="leavingFormStep"
+                    @click="showCancelModal = true"
+                >
+                    Batalkan
+                </Button>
+            </template>
+
+            <template #editor>
                 <FormBuilderWorkspace
                     ref="workspaceRef"
                     v-model:form-title="formTitle"
                     v-model:form-description="formDescription"
                     v-model:closed-at="closedAt"
                     v-model:visible-for="visibleFor"
-                    v-model:banner="bannerState"
+                    v-model:banner="banner"
                     v-model:form-fields="formFields"
                     v-model:form-metadata="formMetadata"
-                    :image-upload-url="builderImageUploadUrl"
-                    :processing="finishing"
+                    :image-upload-url="endpoints.imageUploadUrl ?? ''"
+                    :processing="finishing || leavingFormStep"
+                    :field-errors="fieldErrors"
+                    :banner-preview-src="bannerPreviewSrc"
+                    :referral-enabled="referralState.enabled"
+                    :mobile-actions="false"
                     @save="finishWizard"
-                    @open-settings="activeFormTab = 'settings'"
+                    @open-settings="selectTab('settings')"
                 />
-            </FormBuilderEditorTabs>
-        </template>
+            </template>
+
+            <template #settings-extra>
+                <FormSchedulePanel
+                    v-if="formMetadata.purpose === 'd_kelas' || formMetadata.purpose === 'registration'"
+                    :event-id="draftEvent.id"
+                    :form-id="draftForm?.id ?? ''"
+                    :sessions="sessionsState"
+                    :toggleable="formMetadata.purpose === 'registration'"
+                    :enabled="formMetadata.purpose === 'd_kelas' || formMetadata.meeting_schedule_enabled"
+                    @update:enabled="(enabled: boolean) => (formMetadata.meeting_schedule_enabled = enabled)"
+                />
+            </template>
+
+            <template #referral>
+                <FormReferralSettingsCard
+                    v-if="formMetadata.purpose === 'registration' || formMetadata.purpose === 'd_kelas'"
+                    :referral="referralState"
+                    :processing="referralCodes.processing.value"
+                    :field-errors="referralCodes.fieldErrors.value"
+                    :error-message="referralCodes.errorMessage.value"
+                    @toggle-enabled="referralCodes.toggleEnabled"
+                    @create="referralCodes.createCode"
+                    @update="referralCodes.updateCode"
+                    @remove="referralCodes.deleteCode"
+                    @clear-errors="referralCodes.clearErrors"
+                />
+            </template>
+
+            <template #mobile-leading>
+                <Button
+                    variant="outline"
+                    :disabled="!shareEnabled"
+                    class="border-border/80 bg-background h-11 text-sm font-medium shadow-sm"
+                    aria-haspopup="dialog"
+                    @click="isShareDialogOpen = true"
+                >
+                    Bagikan
+                </Button>
+            </template>
+
+            <template #dialogs>
+                <FormShareDialog
+                    v-if="shareEnabled"
+                    v-model:open="isShareDialogOpen"
+                    :form-title="formTitle"
+                    :actions="shareActions"
+                />
+            </template>
+        </FormBuilderLayout>
     </div>
 
     <ConfirmationModal

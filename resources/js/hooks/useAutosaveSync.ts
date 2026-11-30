@@ -4,6 +4,13 @@ import { sanitizeBuilderSnapshot } from '@/lib/builderImageSanitizer';
 
 export type TAutosaveStatus = 'idle' | 'saving' | 'saved' | 'uploading' | 'error';
 
+/**
+ * Hasil satu putaran simpan. `'skipped'` berarti state belum lengkap untuk disimpan
+ * (mis. header form published), jadi status tidak boleh menjadi `saved` dan
+ * `hasUnsavedChanges` tetap true.
+ */
+export type TAutosaveSaveResult = 'saved' | 'skipped';
+
 export interface IAutosaveStorage {
     read(key: string): string | null;
     write(key: string, value: string): void;
@@ -88,7 +95,7 @@ export interface IUseAutosaveSyncResult {
  */
 export function useAutosaveSync(
     source: () => string,
-    save: (snapshot: string) => Promise<void>,
+    save: (snapshot: string) => Promise<TAutosaveSaveResult | void>,
     opts: IUseAutosaveSyncOptions = {}
 ): IUseAutosaveSyncResult {
     const debounceMs = opts.debounceMs ?? 800;
@@ -190,9 +197,9 @@ export function useAutosaveSync(
         });
     }
 
-    /** Satu putaran save. `false` berarti loop harus berhenti (gagal/disabled). */
-    async function runOnce(): Promise<boolean> {
-        if (!isEnabled()) return false;
+    /** Satu putaran save. `null` berarti loop harus berhenti (gagal/disabled). */
+    async function runOnce(): Promise<TAutosaveSaveResult | null> {
+        if (!isEnabled()) return null;
         if (isBlocked()) {
             status.value = 'uploading';
             try {
@@ -200,11 +207,11 @@ export function useAutosaveSync(
             } catch (err) {
                 status.value = 'error';
                 reportError(err);
-                return false;
+                return null;
             }
             if (!isEnabled()) {
                 status.value = 'idle';
-                return false;
+                return null;
             }
         }
         status.value = 'saving';
@@ -214,16 +221,21 @@ export function useAutosaveSync(
         } catch {
             status.value = 'error';
             notifyError('Gagal menyiapkan data yang akan disimpan.');
-            return false;
+            return null;
         }
         try {
-            await save(snapshot);
+            const result = await save(snapshot);
+            if (result === 'skipped') {
+                // Bukan sukses dan bukan gagal request: kembali ke idle tanpa mengklaim tersimpan.
+                status.value = 'idle';
+                return 'skipped';
+            }
             status.value = 'saved';
-            return true;
+            return 'saved';
         } catch (err) {
             status.value = 'error';
             reportError(err);
-            return false;
+            return null;
         }
     }
 
@@ -232,8 +244,12 @@ export function useAutosaveSync(
         try {
             while (true) {
                 runAgain = false;
-                const succeeded = await runOnce();
-                if (!succeeded) break;
+                const outcome = await runOnce();
+                if (outcome === null) break;
+                if (outcome === 'skipped') {
+                    hasUnsavedChanges.value = true;
+                    break;
+                }
                 if (!runAgain) {
                     // Save terakhir sukses: bersih hanya bila tidak ada edit yang menunggu debounce.
                     hasUnsavedChanges.value = debounceTimer !== null;

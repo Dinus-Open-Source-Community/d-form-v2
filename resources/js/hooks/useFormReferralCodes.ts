@@ -11,12 +11,18 @@ import type { IReferralCode, IReferralCodeInput, IReferralPayload } from '@/type
 /** Prop Inertia yang dimuat ulang setelah setiap mutasi referral. */
 const REFERRAL_RELOAD_KEYS = ['referral', 'submissions', 'submissionsCount', 'submissionsPagination'];
 
+function reloadKeys(options: IUseFormReferralCodesOptions): string[] {
+    return [...(options.reloadKeys ?? REFERRAL_RELOAD_KEYS)];
+}
+
 export interface IUseFormReferralCodesOptions {
     eventId: string;
-    formId: string;
+    formId: string | (() => string);
     payload: () => IReferralPayload;
     /** Pathname halaman form tanpa query, dipakai navigasi urutan Jawaban. */
     currentPath: () => string;
+    /** Prop Inertia yang dimuat ulang setelah mutasi; default props halaman edit. */
+    reloadKeys?: readonly string[];
 }
 
 export interface IUseFormReferralCodes {
@@ -62,7 +68,9 @@ export function useFormReferralCodes(options: IUseFormReferralCodesOptions): IUs
     }
 
     function routeArgs(): { event: string; form: string } {
-        return { event: options.eventId, form: options.formId };
+        const formId = typeof options.formId === 'function' ? options.formId() : options.formId;
+
+        return { event: options.eventId, form: formId };
     }
 
     function createCode(input: IReferralCodeInput, onSuccess?: () => void): void {
@@ -75,7 +83,7 @@ export function useFormReferralCodes(options: IUseFormReferralCodesOptions): IUs
             {
                 preserveScroll: true,
                 preserveState: true,
-                only: REFERRAL_RELOAD_KEYS,
+                only: reloadKeys(options),
                 onError,
                 onHttpException,
                 onSuccess,
@@ -96,7 +104,7 @@ export function useFormReferralCodes(options: IUseFormReferralCodesOptions): IUs
             {
                 preserveScroll: true,
                 preserveState: true,
-                only: REFERRAL_RELOAD_KEYS,
+                only: reloadKeys(options),
                 onError,
                 onHttpException,
                 onSuccess,
@@ -114,7 +122,7 @@ export function useFormReferralCodes(options: IUseFormReferralCodesOptions): IUs
         router.delete(destroyReferralCodeRoute.url({ ...routeArgs(), referralCode: id }), {
             preserveScroll: true,
             preserveState: true,
-            only: REFERRAL_RELOAD_KEYS,
+            only: reloadKeys(options),
             onError,
             onHttpException,
             onSuccess,
@@ -134,7 +142,7 @@ export function useFormReferralCodes(options: IUseFormReferralCodesOptions): IUs
             {
                 preserveScroll: true,
                 preserveState: true,
-                only: REFERRAL_RELOAD_KEYS,
+                only: reloadKeys(options),
                 onError,
                 onHttpException,
                 onFinish: () => {

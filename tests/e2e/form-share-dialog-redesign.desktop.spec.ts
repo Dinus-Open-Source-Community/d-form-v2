@@ -71,13 +71,13 @@ async function openShareDialog(page: Page, owned: IAdminOwnedForm): Promise<void
     await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
     await waitForHydration(page);
 
-    const publishButton = page.getByRole('button', { name: 'Publish form', exact: true });
+    const publishButton = page.getByRole('button', { name: 'Terbitkan', exact: true });
 
     if ((await publishButton.count()) > 0) {
         await publishButton.click();
     }
 
-    await expect(page.getByRole('button', { name: 'Jadikan draft', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Jadikan draf', exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Bagikan', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -195,6 +195,10 @@ test.describe('dialog bagikan formulir: struktur dan hierarki', () => {
             await openShareDialog(page, owned);
 
             const dialog = page.getByRole('dialog');
+
+            // Animasi buka dialog menskalakan konten; tunggu skala selesai sebelum
+            // mengukur bounding box target sentuh.
+            await page.waitForTimeout(300);
 
             for (const width of [320, 360, 390, 768, 1280]) {
                 await page.setViewportSize({ width, height: 900 });
