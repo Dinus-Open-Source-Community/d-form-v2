@@ -53,4 +53,11 @@ return [
         'redirect' => env('GITHUB_REDIRECT_URI', env('APP_URL') . '/auth/github/callback'),
     ],
 
+    'doscom-sso' => [
+        'base_url' => env('DOSCOM_SSO_URL', 'https://sso.doscom.org'),
+        'client_id' => env('DOSCOM_SSO_CLIENT_ID'),
+        'client_secret' => env('DOSCOM_SSO_CLIENT_SECRET'),
+        'redirect' => env('DOSCOM_SSO_REDIRECT_URI'),
+    ],
+
 ];
