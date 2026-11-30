@@ -7,7 +7,6 @@ use App\Enums\EmailNotificationType;
 use App\Enums\EventFormVisibility;
 use App\Enums\EventStatus;
 use App\Jobs\Broadcasting\SendBroadcastRecipientJob;
-use App\Jobs\DeleteDeclinedInvitationMemberSubmissionJob;
 use App\Jobs\RecordAttendanceJob;
 use App\Jobs\Recruitment\SendRecruitmentApplicationConfirmationJob;
 use App\Jobs\Recruitment\SendRecruitmentCorrectionRequestStaffJob;
@@ -78,7 +77,6 @@ class EmailJobIdempotencyTest extends TestCase
             new SendInviteeInvitationDeclinedNoticeJob('id'),
             new SendTeamInvitationLeaderNoticeJob('id', 'accepted'),
             new RecordAttendanceJob('id'),
-            new DeleteDeclinedInvitationMemberSubmissionJob('id'),
             new SendRegistrationOtpJob('id', now()->toIso8601String()),
             new SendBroadcastRecipientJob('id'),
             new SendRecruitmentApplicationConfirmationJob('id', 'token'),

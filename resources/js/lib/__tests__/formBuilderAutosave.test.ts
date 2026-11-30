@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
     buildFormBuilderSettingsPayload,
-    buildHeaderAutosavePayload,
+    buildFormBuilderSettingsValues,
     buildHeaderKeepalivePayload,
+    collectChangedSettings,
     isFormBuilderHeaderComplete,
     type IFormBuilderDraftState,
 } from '@/lib/formBuilderAutosave';
@@ -41,27 +42,54 @@ describe('isFormBuilderHeaderComplete', () => {
     }
 });
 
-describe('payload kanal header', () => {
-    it('draf mengirim judul + deskripsi saja dengan autosave', () => {
-        expect(buildHeaderAutosavePayload(completeState())).toEqual({
-            title: 'Form Pendaftaran',
-            description: 'Deskripsi singkat',
-            autosave: true,
-        });
+describe('payload kanal settings', () => {
+    const valuesOf = (overrides: Partial<IFormBuilderDraftState> = {}) =>
+        buildFormBuilderSettingsValues(completeState(overrides));
+
+    it('draf hanya mengirim key yang berbeda dari snapshot tersimpan', () => {
+        const saved = valuesOf();
+
+        expect(collectChangedSettings(valuesOf({ title: 'Judul Baru' }), saved)).toEqual({ title: 'Judul Baru' });
+        expect(collectChangedSettings(valuesOf(), saved)).toEqual({});
+    });
+
+    it('banner blob/data tidak pernah masuk payload dan path server dipertahankan', () => {
+        expect(valuesOf({ banner: { bannerUrl: 'blob:http://localhost/1', caption: 'Cap' } }).banner_url).toBeNull();
+        expect(valuesOf({ banner: { bannerUrl: 'data:image/png;base64,AAAA', caption: '' } }).banner_url).toBeNull();
+
+        const stored = valuesOf({ banner: { bannerUrl: 'form-images/f-1/banner.png', caption: 'Cap' } });
+        expect(stored.banner_url).toBe('form-images/f-1/banner.png');
+        expect(stored.banner_caption).toBe('Cap');
+    });
+
+    it('perubahan section mengirim metadata saja', () => {
+        const saved = valuesOf();
+        const next = completeState();
+        next.metadata = { ...next.metadata, sections: [{ id: 'section-a', title: 'Bagian A' }] };
+
+        const changed = collectChangedSettings(valuesOf(next), saved);
+
+        expect(Object.keys(changed)).toEqual(['metadata']);
     });
 
     const urls = { fieldsUrl: '/admin/events/e-1/forms/f-1/fields', settingsUrl: '/admin/events/e-1/forms/f-1' };
 
-    it('keepalive draf hanya mengirim settings header', () => {
-        const payload = buildHeaderKeepalivePayload(completeState(), urls, { isDraft: true });
-
-        expect(payload.fieldsUrl).toBeUndefined();
-        expect(payload.settingsUrl).toBe(urls.settingsUrl);
-        expect(payload.settings).toEqual({
-            title: 'Form Pendaftaran',
-            description: 'Deskripsi singkat',
-            autosave: true,
+    it('keepalive draf hanya mengirim settings yang berubah', () => {
+        const payload = buildHeaderKeepalivePayload(completeState({ title: 'Judul Baru' }), urls, {
+            isDraft: true,
+            savedSettings: valuesOf(),
         });
+
+        expect(payload).toEqual({
+            settingsUrl: urls.settingsUrl,
+            settings: { title: 'Judul Baru', autosave: true },
+        });
+    });
+
+    it('keepalive draf tanpa perubahan tidak mengirim settings', () => {
+        expect(
+            buildHeaderKeepalivePayload(completeState(), urls, { isDraft: true, savedSettings: valuesOf() })
+        ).toEqual({});
     });
 
     it('keepalive published melewatkan settings saat header belum lengkap', () => {

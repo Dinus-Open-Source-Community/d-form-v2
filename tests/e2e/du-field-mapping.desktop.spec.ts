@@ -58,7 +58,7 @@ function seedUnflaggedClassField(formId: string): void {
 
 /** Tombol simpan yang benar-benar terlihat di header tab (desktop). */
 function saveControls(page: Page): Locator {
-    return page.getByRole('button', { name: /^(Simpan|Save All|Save Form)$/ }).filter({ visible: true });
+    return page.getByRole('button', { name: /^(Simpan|Simpan & terbitkan)$/ }).filter({ visible: true });
 }
 
 test.describe('Editor field: redeem code DU pada form registrasi', () => {
@@ -104,14 +104,8 @@ test.describe('Editor field: redeem code DU pada form registrasi', () => {
             await expect(inspector).toContainText('Opsi terkunci selama redeem code DU aktif.');
             await expect(inspector).toContainText('Hubungkan opsi ke DU');
 
-            const aiRow = inspector
-                .locator('[data-testid="du-option-row"]')
-                .filter({ hasText: 'AI Engineer' })
-                .first();
-            const devopsRow = inspector
-                .locator('[data-testid="du-option-row"]')
-                .filter({ hasText: 'DevOps' })
-                .first();
+            const aiRow = inspector.locator('[data-testid="du-option-row"]').filter({ hasText: 'AI Engineer' }).first();
+            const devopsRow = inspector.locator('[data-testid="du-option-row"]').filter({ hasText: 'DevOps' }).first();
 
             await expect(aiRow).toContainText('Belum terhubung');
             await aiRow.getByRole('button', { name: 'Gunakan' }).click();

@@ -121,6 +121,34 @@ final class GuestFormSubmissionTest extends TestCase
         $this->assertDatabaseCount('form_answers', 0);
     }
 
+    public function test_guest_json_submission_returns_422_for_invalid_date_range(): void
+    {
+        [$event, $form, $field] = $this->eligibleForm();
+        $field->update([
+            'input_type' => 'datePicker',
+            'name' => 'period',
+            'metadata' => [
+                'builderType' => 'date',
+                'range' => true,
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $response = $this->get(route('dashboard.events.forms.fill', compact('event', 'form')));
+        $cookie = $this->guestCookieFromResponse($response);
+
+        $this->withSession(['guest_form_access.'.$form->id => true])
+            ->withUnencryptedCookie(GuestFormToken::COOKIE_NAME, $cookie['wire'])
+            ->withHeaders(['Accept' => 'application/json'])
+            ->post(route('dashboard.forms.submission', compact('event', 'form')), [
+                'period' => ['2026-04-30', '2026-04-01'],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('period');
+
+        $this->assertDatabaseCount('form_answers', 0);
+    }
+
     public function test_rejected_guest_row_does_not_consume_configured_cap(): void
     {
         [$event, $form, $field] = $this->eligibleForm(['allow_multiple_submissions' => true, 'max_submissions' => 2]);

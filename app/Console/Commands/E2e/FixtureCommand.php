@@ -9,6 +9,7 @@ use App\Support\E2e\FixtureIdentity;
 use App\Support\E2e\FixtureJournal;
 use App\Support\E2e\RecruitmentFixtureWriter;
 use App\Support\E2e\RunLedger;
+use App\Support\E2e\TeamAnswerFixtureWriter;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -63,7 +64,7 @@ final class FixtureCommand extends Command
      * Buat seluruh baris fixture dan kembalikan id yang dipakai spec.
      *
      * @param  array<string, mixed>  $payload
-     * @param  list<array{title: string, fields: list<array{label: string, name: string, input_type: string, required: bool}>, submissions: int}>  $forms
+     * @param  list<array{title: string, fields: list<array{label: string, name: string, input_type: string, required: bool}>, submissions: int, purpose: ?string, registration_mode: ?string, team_members: list<array{name: string, status: string}>}>  $forms
      * @return array<string, mixed>
      *
      */
@@ -179,7 +180,7 @@ final class FixtureCommand extends Command
      *
      * Buat satu form beserta field dan submission-nya (idempoten per judul ber-marker).
      *
-     * @param  array{title: string, fields: list<array{label: string, name: string, input_type: string, required: bool}>, submissions: int}  $request
+     * @param  array{title: string, fields: list<array{label: string, name: string, input_type: string, required: bool}>, submissions: int, purpose: ?string, registration_mode: ?string, team_members: list<array{name: string, status: string}>}  $request
      * @return array{formId: string, fieldIds: list<string>, submissionIds: list<string>}
      *
      */
@@ -204,6 +205,13 @@ final class FixtureCommand extends Command
                 'metadata' => json_encode([
                     'marker' => $identity->marker,
                     ...($request['purpose'] !== null ? ['purpose' => $request['purpose']] : []),
+                    ...($request['registration_mode'] !== null ? [
+                        'registration_mode' => $request['registration_mode'],
+                        ...($request['registration_mode'] === 'team' ? [
+                            'team_size' => count($request['team_members']) + 1,
+                            'max_team_size' => count($request['team_members']) + 1,
+                        ] : []),
+                    ] : []),
                 ], JSON_THROW_ON_ERROR),
                 'event_id' => $eventId,
                 'created_by' => $userId,
@@ -245,7 +253,19 @@ final class FixtureCommand extends Command
 
         $submissionIds = $this->createSubmissions($identity, $formId, $userId, $request['submissions'], $now);
 
-        return ['formId' => $formId, 'fieldIds' => $fieldIds, 'submissionIds' => $submissionIds];
+        $teamMemberSubmissionIds = [];
+
+        if ($request['registration_mode'] === 'team' && $request['team_members'] !== []) {
+            $teamMemberSubmissionIds = (new TeamAnswerFixtureWriter($this->journal))
+                ->create($request['team_members'], $formId, $userId, $identity, $now);
+        }
+
+        return [
+            'formId' => $formId,
+            'fieldIds' => $fieldIds,
+            'submissionIds' => $submissionIds,
+            'teamMemberSubmissionIds' => $teamMemberSubmissionIds,
+        ];
     }
 
     /**
@@ -346,7 +366,7 @@ final class FixtureCommand extends Command
      * Normalisasi payload `forms` dengan default yang aman untuk spec.
      *
      * @param  array<string, mixed>  $payload
-     * @return list<array{title: string, fields: list<array{label: string, name: string, input_type: string, required: bool}>, submissions: int, purpose: ?string}>
+     * @return list<array{title: string, fields: list<array{label: string, name: string, input_type: string, required: bool}>, submissions: int, purpose: ?string, registration_mode: ?string, team_members: list<array{name: string, status: string}>}>
      *
      */
     private function normalizeForms(array $payload): array
@@ -391,9 +411,57 @@ final class FixtureCommand extends Command
                 'fields' => $fields,
                 'submissions' => max(0, (int) ($rawForm['submissions'] ?? 0)),
                 'purpose' => $purpose,
+                'registration_mode' => $this->normalizeRegistrationMode($rawForm['registration_mode'] ?? null, $index),
+                'team_members' => $this->normalizeTeamMembers($rawForm['team_members'] ?? [], $index),
             ];
         }
 
         return $forms;
+    }
+
+    private function normalizeRegistrationMode(mixed $value, int $index): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if (! is_string($value) || ! in_array($value, ['single', 'bundle', 'team'], true)) {
+            throw new \InvalidArgumentException('payload.forms['.$index.'].registration_mode must be one of: single, bundle, team.');
+        }
+
+        return $value;
+    }
+
+    /** @return list<array{name: string, status: string}> */
+    private function normalizeTeamMembers(mixed $raw, int $index): array
+    {
+        if ($raw === null) {
+            return [];
+        }
+
+        if (! is_array($raw)) {
+            throw new \InvalidArgumentException('payload.forms['.$index.'].team_members must be an array.');
+        }
+
+        $members = [];
+
+        foreach ($raw as $memberIndex => $member) {
+            if (! is_array($member)) {
+                throw new \InvalidArgumentException('each payload.forms['.$index.'].team_members entry must be an object.');
+            }
+
+            $status = $member['status'] ?? 'pending';
+
+            if (! is_string($status) || ! in_array($status, TeamAnswerFixtureWriter::STATUSES, true)) {
+                throw new \InvalidArgumentException('payload.forms['.$index.'].team_members['.$memberIndex.'].status must be one of: '.implode(', ', TeamAnswerFixtureWriter::STATUSES).'.');
+            }
+
+            $members[] = [
+                'name' => (string) ($member['name'] ?? 'Anggota '.($memberIndex + 1)),
+                'status' => $status,
+            ];
+        }
+
+        return $members;
     }
 }

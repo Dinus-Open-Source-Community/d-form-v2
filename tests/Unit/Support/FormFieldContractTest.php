@@ -38,12 +38,15 @@ class FormFieldContractTest extends TestCase
             $contract['builderTypes'],
             static fn (array $row): bool => $row['displayOnly'],
         ));
-        $actual = RulesBuilder::DISPLAY_ONLY_BUILDER_TYPES;
+        $actual = FormFieldTypeMapping::DISPLAY_ONLY_BUILDER_TYPES;
 
         sort($expected);
         sort($actual);
+        $rulesBuilderTypes = RulesBuilder::DISPLAY_ONLY_BUILDER_TYPES;
+        sort($rulesBuilderTypes);
 
         $this->assertSame($expected, $actual);
+        $this->assertSame($actual, $rulesBuilderTypes);
     }
 
     public function test_server_api_types_match_the_shared_contract(): void
@@ -64,11 +67,26 @@ class FormFieldContractTest extends TestCase
         $this->assertSame($expected, $usedByBuilderTypes);
     }
 
+    public function test_server_builder_type_registry_matches_the_shared_contract(): void
+    {
+        $contract = $this->contract();
+        $expected = array_map(
+            static fn (array $row): string => $row['apiType'],
+            $contract['builderTypes'],
+        );
+        $actual = FormFieldTypeMapping::BUILDER_TYPE_API_TYPES;
+
+        ksort($expected);
+        ksort($actual);
+
+        $this->assertSame($expected, $actual);
+    }
+
     public function test_every_display_only_builder_type_is_declared_in_the_contract(): void
     {
         $contract = $this->contract();
 
-        foreach (RulesBuilder::DISPLAY_ONLY_BUILDER_TYPES as $builderType) {
+        foreach (FormFieldTypeMapping::DISPLAY_ONLY_BUILDER_TYPES as $builderType) {
             $this->assertArrayHasKey($builderType, $contract['builderTypes']);
             $this->assertTrue($contract['builderTypes'][$builderType]['displayOnly']);
         }

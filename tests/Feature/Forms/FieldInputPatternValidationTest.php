@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -95,6 +96,21 @@ class FieldInputPatternValidationTest extends TestCase
         ]);
     }
 
+    private function currencyField(Form $form, bool $required = true): FormField
+    {
+        return FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'input',
+            'name' => 'currency',
+            'label' => 'Nominal',
+            'order' => 1,
+            'metadata' => [
+                'type' => 'number',
+                'rules' => ['required' => $required, 'format' => 'currency'],
+            ],
+        ]);
+    }
+
     /** @return array{0: TestResponse, 1: Event, 2: Form} */
     private function submitTypedValue(string $subtype, mixed $value): array
     {
@@ -144,6 +160,95 @@ class FieldInputPatternValidationTest extends TestCase
         $this->assertSubmissionRejected('number', '-1');
         $this->assertSubmissionRejected('number', '1.5');
         $this->assertSubmissionRejected('number', '12a');
+    }
+
+    public function test_currency_submission_is_stored_as_an_integer_rupiah_amount(): void
+    {
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+        $this->currencyField($form);
+
+        $response = $this->actingAs($this->member())->post(
+            route('dashboard.forms.submission', ['event' => $event, 'form' => $form], false),
+            ['currency' => '1250000'],
+        );
+
+        $response
+            ->assertRedirect(route('dashboard.events.forms.submitted', ['event' => $event, 'form' => $form], false))
+            ->assertSessionHasNoErrors();
+
+        $answer = FormAnswer::query()->where('form_id', $form->id)->firstOrFail();
+        $this->assertSame(1_250_000, $answer->answers['currency']);
+    }
+
+    public function test_optional_currency_submission_stores_null_when_empty(): void
+    {
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+        $this->currencyField($form, required: false);
+
+        $response = $this->actingAs($this->member())->post(
+            route('dashboard.forms.submission', ['event' => $event, 'form' => $form], false),
+            ['currency' => ''],
+        );
+
+        $response
+            ->assertRedirect(route('dashboard.events.forms.submitted', ['event' => $event, 'form' => $form], false))
+            ->assertSessionHasNoErrors();
+
+        $answer = FormAnswer::query()->where('form_id', $form->id)->firstOrFail();
+        $this->assertNull($answer->answers['currency']);
+    }
+
+    public function test_required_currency_submission_rejects_empty_value(): void
+    {
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+        $this->currencyField($form);
+
+        $response = $this->actingAs($this->member())->post(
+            route('dashboard.forms.submission', ['event' => $event, 'form' => $form], false),
+            ['currency' => ''],
+        );
+
+        $response
+            ->assertRedirect(route('dashboard.events.forms.fill', ['event' => $event, 'form' => $form], false))
+            ->assertSessionHasErrors('currency');
+
+        $this->assertSame(0, FormAnswer::query()->where('form_id', $form->id)->count());
+    }
+
+    #[DataProvider('invalidCurrencyValues')]
+    public function test_currency_rejects_non_integer_or_formatted_values(mixed $value): void
+    {
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+        $this->currencyField($form);
+
+        $response = $this->actingAs($this->member())->post(
+            route('dashboard.forms.submission', ['event' => $event, 'form' => $form], false),
+            ['currency' => $value],
+        );
+
+        $response
+            ->assertRedirect(route('dashboard.events.forms.fill', ['event' => $event, 'form' => $form], false))
+            ->assertSessionHasErrors('currency');
+
+        $this->assertSame(0, FormAnswer::query()->where('form_id', $form->id)->count());
+    }
+
+    public static function invalidCurrencyValues(): array
+    {
+        return [
+            'negative amount' => ['-1'],
+            'decimal amount' => ['1.5'],
+            'formatted currency' => ['Rp 1.000'],
+            'thousands separator' => ['1.000'],
+            'letters' => ['abc'],
+            'float payload' => [1.0],
+            'array payload' => [[]],
+            'integer overflow' => [(string) PHP_INT_MAX.'0'],
+        ];
     }
 
     public function test_tel_accepts_leading_plus_62_spaces_and_dashes(): void
@@ -201,6 +306,41 @@ class FieldInputPatternValidationTest extends TestCase
             $this->assertSame(['nik'], array_keys($exception->errors()));
             $this->assertSame('NIK harus 16 angka.', $exception->errors()['nik'][0]);
         }
+    }
+
+    public function test_builder_persists_currency_format_on_number_input(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $event = Event::factory()->create();
+        $form = Form::factory()->create(['event_id' => $event->id]);
+
+        $this->actingAs($admin)
+            ->post(
+                route('dashboard.events.forms.fields', ['event' => $event, 'form' => $form], false),
+                [
+                    'fields' => [[
+                        'id' => (string) Str::uuid(),
+                        'label' => 'Nominal',
+                        'type' => 'input',
+                        'name' => 'currency',
+                        'order' => 1,
+                        'metadata' => [
+                            'builderType' => 'number',
+                            'type' => 'number',
+                            'rules' => ['format' => 'currency'],
+                        ],
+                    ]],
+                ],
+            )
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $field = FormField::query()->where('form_id', $form->id)->where('name', 'currency')->firstOrFail();
+        $this->assertSame('input', $field->input_type);
+        $this->assertSame('number', $field->metadata->get('builderType'));
+        $this->assertSame('number', $field->metadata->get('type'));
+        $this->assertSame('currency', $field->metadata->get('rules')['format']);
     }
 
     public function test_builder_accepts_the_new_metadata_subtypes(): void

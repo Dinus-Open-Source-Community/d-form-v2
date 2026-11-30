@@ -5,6 +5,9 @@ namespace App\Support;
 use App\Enums\FormPurpose;
 use App\Models\Form;
 use App\Models\FormField;
+use App\Rules\FormDateRange;
+use App\Rules\JakartaDateTime;
+use App\Services\Du\DuFormCourseResolver;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -123,7 +126,21 @@ final class FormFieldsRequestValidation
     {
         return [
             'fields.*.metadata.duplicatable' => 'nullable|boolean',
-            'fields.*.metadata.builderType' => 'nullable|string',
+            'fields.*.metadata.builderType' => [
+                'nullable',
+                'string',
+                Rule::in(FormFieldTypeMapping::builderTypes()),
+            ],
+            'fields.*.metadata.validationPreset' => [
+                'nullable',
+                'string',
+                Rule::in(['birth_date']),
+            ],
+            'fields.*.metadata.withTime' => 'nullable|boolean',
+            'fields.*.metadata.range' => 'nullable|boolean',
+            'fields.*.metadata.searchable' => 'nullable|boolean',
+            'fields.*.metadata.minAge' => 'nullable|integer|min:0',
+            'fields.*.metadata.maxAge' => 'nullable|integer|min:0',
             'fields.*.metadata.optionChoices' => 'nullable|array',
             // Integrasi redeem DU pada field kelas: flag, peta opsi→course, dan
             // subset course sistem memakai metadata, bukan kolom baru.
@@ -139,7 +156,7 @@ final class FormFieldsRequestValidation
             'fields.*.metadata.rules.format' => [
                 'nullable',
                 'string',
-                Rule::in(['number', 'tel', 'email', 'nik', 'nim', 'postal_code']),
+                Rule::in(['number', 'tel', 'email', 'nik', 'nim', 'postal_code', 'currency']),
             ],
             // Hanya path storage / URL publik (hasil endpoint upload builder).
             // Data URL (data:...) ditolak di after-validation agar payload tetap kecil.
@@ -164,13 +181,14 @@ final class FormFieldsRequestValidation
                 'nullable',
                 'integer',
                 'min:0',
-                'prohibited_unless:fields.*.type,input,textarea',
+                'prohibited_unless:fields.*.type,input,textarea,datePicker',
             ],
             'fields.*.metadata.rules.max' => [
                 'nullable',
                 'integer',
-                'gt:fields.*.metadata.rules.min',
-                'prohibited_unless:fields.*.type,input,textarea',
+                'min:0',
+                'gte:fields.*.metadata.rules.min',
+                'prohibited_unless:fields.*.type,input,textarea,datePicker',
             ],
 
             'fields.*.metadata.rules.regex' => [
@@ -231,7 +249,7 @@ final class FormFieldsRequestValidation
             'fields.*.metadata.multiple' => [
                 'nullable',
                 'boolean',
-                'prohibited_unless:fields.*.type,fileUpload',
+                'prohibited_unless:fields.*.type,fileUpload,datePicker',
             ],
             'fields.*.metadata.allowed_mime_types' => [
                 'nullable',
@@ -310,12 +328,234 @@ final class FormFieldsRequestValidation
                     }
                 }
 
+                $metadata = $field['metadata'] ?? null;
+                if (is_array($metadata)) {
+                    $builderType = FormFieldTypeMapping::builderTypeFromMetadata($metadata);
+                    $fieldRules = $metadata['rules'] ?? null;
+                    $fieldFormat = is_array($fieldRules) ? ($fieldRules['format'] ?? null) : null;
+                    if (
+                        $fieldFormat === 'currency'
+                        && (($field['type'] ?? null) !== 'input' || ($metadata['type'] ?? null) !== 'number')
+                    ) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.rules.format",
+                            'Currency format is only valid for number input fields.'
+                        );
+                    }
+
+                    $validationPreset = $metadata['validationPreset'] ?? null;
+                    $withTime = filter_var($metadata['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $isDateRange = filter_var($metadata['range'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $isSearchableDropdown = filter_var($metadata['searchable'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $isMultiDate = filter_var($metadata['multiple'] ?? false, FILTER_VALIDATE_BOOLEAN)
+                        && ($field['type'] ?? null) === 'datePicker';
+                    $minimumAge = $metadata['minAge'] ?? null;
+                    $maximumAge = $metadata['maxAge'] ?? null;
+                    $hasAgeBounds = ($minimumAge !== null && $minimumAge !== '')
+                        || ($maximumAge !== null && $maximumAge !== '');
+
+                    if (
+                        $validationPreset === 'birth_date'
+                        && (($field['type'] ?? null) !== 'datePicker' || $builderType !== 'date')
+                    ) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.validationPreset",
+                            'The birth date preset is only valid for date fields.'
+                        );
+                    }
+
+                    if ($withTime && (($field['type'] ?? null) !== 'datePicker' || $builderType !== 'date')) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.withTime",
+                            'The withTime option is only valid for date fields.'
+                        );
+                    }
+
+                    if ($withTime && $validationPreset === 'birth_date') {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.withTime",
+                            'The birth date preset cannot be combined with the withTime option.'
+                        );
+                    }
+
+                    if ($isDateRange && (($field['type'] ?? null) !== 'datePicker' || $builderType !== 'date')) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.range",
+                            'The range option is only valid for date fields.'
+                        );
+                    }
+
+                    if ($isDateRange && ($withTime || $validationPreset === 'birth_date')) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.range",
+                            'The range option cannot be combined with withTime or the birth date preset.'
+                        );
+                    }
+
+                    if ($isMultiDate && $builderType !== 'date') {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.multiple",
+                            'Multiple dates are only valid for date builder fields.'
+                        );
+                    }
+
+                    if ($isMultiDate && ($withTime || $isDateRange || $validationPreset === 'birth_date')) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.multiple",
+                            'Multiple dates cannot be combined with withTime, range, or the birth date preset.'
+                        );
+                    }
+
+                    if ($isSearchableDropdown) {
+                        $isDropdown = ($field['type'] ?? null) === 'select'
+                            && $builderType === 'dropdown';
+                        $isMultipleSelect = filter_var(
+                            $metadata['is_multiple'] ?? false,
+                            FILTER_VALIDATE_BOOLEAN,
+                        );
+                        $dynamicOptionSource = is_string($metadata['options_source'] ?? null)
+                            && trim($metadata['options_source']) !== '';
+
+                        if (! $isDropdown || $isMultipleSelect || $dynamicOptionSource) {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.searchable",
+                                'Searchable is only valid for a static single-select dropdown.'
+                            );
+                        }
+
+                        $optionChoices = $metadata['optionChoices'] ?? null;
+                        if (! is_array($optionChoices) || ! array_is_list($optionChoices) || $optionChoices === []) {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.optionChoices",
+                                'Searchable dropdowns must define static options with unique ids and labels.'
+                            );
+                        } else {
+                            $seenOptionIds = [];
+                            foreach ($optionChoices as $optionIndex => $optionChoice) {
+                                $optionId = is_array($optionChoice) ? ($optionChoice['id'] ?? null) : null;
+                                $optionLabel = is_array($optionChoice) ? ($optionChoice['label'] ?? null) : null;
+                                $hasValidId = is_string($optionId) && trim($optionId) !== '';
+                                $hasValidLabel = is_string($optionLabel) && trim($optionLabel) !== '';
+
+                                if (! $hasValidId || ! $hasValidLabel) {
+                                    $validator->errors()->add(
+                                        "fields.{$index}.metadata.optionChoices.{$optionIndex}",
+                                        'Each searchable dropdown option must have a non-empty id and label.'
+                                    );
+
+                                    continue;
+                                }
+
+                                $normalizedOptionId = trim($optionId);
+                                if (isset($seenOptionIds[$normalizedOptionId])) {
+                                    $validator->errors()->add(
+                                        "fields.{$index}.metadata.optionChoices.{$optionIndex}.id",
+                                        'Searchable dropdown option ids must be unique.'
+                                    );
+
+                                    continue;
+                                }
+
+                                $seenOptionIds[$normalizedOptionId] = true;
+                            }
+                        }
+                    }
+
+                    if (($isDateRange || $isMultiDate) && is_array($fieldRules)) {
+                        foreach (['min_date', 'max_date'] as $dateBound) {
+                            $bound = $fieldRules[$dateBound] ?? null;
+                            if (is_string($bound) && $bound !== '' && FormDateRange::parseDate($bound) === null) {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.rules.{$dateBound}",
+                                    'Date field bounds must use the YYYY-MM-DD format.'
+                                );
+                            }
+                        }
+                    }
+
+                    $isCountBoundSupported = in_array($field['type'] ?? null, ['input', 'textarea'], true)
+                        || ($isMultiDate && $builderType === 'date');
+                    if (is_array($fieldRules)) {
+                        foreach (['min', 'max'] as $countBound) {
+                            $bound = $fieldRules[$countBound] ?? null;
+                            if ($bound !== null && $bound !== '' && ! $isCountBoundSupported) {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.rules.{$countBound}",
+                                    'Selection count bounds are only valid for multi-date fields or text inputs.'
+                                );
+                            }
+                        }
+
+                        $minimumCount = filter_var($fieldRules['min'] ?? null, FILTER_VALIDATE_INT);
+                        $maximumCount = filter_var($fieldRules['max'] ?? null, FILTER_VALIDATE_INT);
+                        if (
+                            $isCountBoundSupported
+                            && $minimumCount !== false
+                            && $maximumCount !== false
+                            && (
+                                ($isMultiDate && $maximumCount < $minimumCount)
+                                || (! $isMultiDate && $maximumCount <= $minimumCount)
+                            )
+                        ) {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.rules.max",
+                                $isMultiDate
+                                    ? 'The maximum number of selected dates must be greater than or equal to the minimum.'
+                                    : 'The maximum value must be greater than the minimum value.'
+                            );
+                        }
+                    }
+
+                    if ($withTime && is_array($fieldRules)) {
+                        foreach (['min_date', 'max_date'] as $dateBound) {
+                            $bound = $fieldRules[$dateBound] ?? null;
+                            if (is_string($bound) && $bound !== '' && JakartaDateTime::parse($bound) === null) {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.rules.{$dateBound}",
+                                    'Datetime bounds must use ISO 8601 with the +07:00 offset.'
+                                );
+                            }
+                        }
+                    }
+
+                    if ($hasAgeBounds && $validationPreset !== 'birth_date') {
+                        foreach (['minAge', 'maxAge'] as $ageKey) {
+                            if (($metadata[$ageKey] ?? null) !== null && ($metadata[$ageKey] ?? '') !== '') {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.{$ageKey}",
+                                    "The {$ageKey} value requires the birth date validation preset."
+                                );
+                            }
+                        }
+                    }
+
+                    $validatedMinimumAge = filter_var(
+                        $minimumAge,
+                        FILTER_VALIDATE_INT,
+                        ['options' => ['min_range' => 0]],
+                    );
+                    $validatedMaximumAge = filter_var(
+                        $maximumAge,
+                        FILTER_VALIDATE_INT,
+                        ['options' => ['min_range' => 0]],
+                    );
+
+                    if (
+                        $validatedMinimumAge !== false
+                        && $validatedMaximumAge !== false
+                        && $validatedMinimumAge > $validatedMaximumAge
+                    ) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.maxAge",
+                            'The maximum age must be greater than or equal to the minimum age.'
+                        );
+                    }
+                }
+
                 $maxLength = $field['metadata']['maxLength'] ?? null;
                 if (is_numeric($maxLength)) {
-                    $builderType = is_string($field['metadata']['builderType'] ?? null)
-                        ? $field['metadata']['builderType']
-                        : '';
-                    $limit = self::MAX_LENGTH_LIMITS[$builderType] ?? null;
+                    $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field['metadata'] ?? null);
+                    $limit = self::MAX_LENGTH_LIMITS[$builderType ?? ''] ?? null;
 
                     if ($limit !== null && (int) $maxLength > $limit) {
                         $validator->errors()->add(
@@ -328,7 +568,24 @@ final class FormFieldsRequestValidation
                 if (($field['type'] ?? '') === 'datePicker') {
                     $min = $field['metadata']['rules']['min_date'] ?? null;
                     $max = $field['metadata']['rules']['max_date'] ?? null;
-                    if (is_string($min) && $min !== '' && is_string($max) && $max !== '' && strtotime($max) < strtotime($min)) {
+                    $withTime = filter_var($field['metadata']['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $isDateRange = filter_var($field['metadata']['range'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $isMultiDate = filter_var($field['metadata']['multiple'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $minimum = $withTime
+                        ? JakartaDateTime::parse($min)
+                        : (($isDateRange || $isMultiDate) ? FormDateRange::parseDate($min) : null);
+                    $maximum = $withTime
+                        ? JakartaDateTime::parse($max)
+                        : (($isDateRange || $isMultiDate) ? FormDateRange::parseDate($max) : null);
+                    $isOutOfOrder = false;
+
+                    if (($withTime || $isDateRange || $isMultiDate) && $minimum !== null && $maximum !== null) {
+                        $isOutOfOrder = $maximum < $minimum;
+                    } elseif (! $withTime && ! $isDateRange && ! $isMultiDate && is_string($min) && $min !== '' && is_string($max) && $max !== '') {
+                        $isOutOfOrder = strtotime($max) < strtotime($min);
+                    }
+
+                    if ($isOutOfOrder) {
                         $validator->errors()->add(
                             "fields.{$index}.metadata.rules.max_date",
                             "Tanggal maksimal tidak boleh lebih kecil dari tanggal minimal ({$min})."
@@ -407,6 +664,13 @@ final class FormFieldsRequestValidation
                 if (!is_string($name) || $name === '') {
                     continue;
                 }
+
+                // Identitas field sistem D-Kelas ditegakkan server (`ensure`/`enforceSnapshotIdentity`);
+                // klien boleh mengirim id baru setelah keluar-masuk D-Kelas.
+                if ($name === DuFormCourseResolver::SYSTEM_FIELD_NAME) {
+                    continue;
+                }
+
                 $id = $field['id'] ?? null;
                 $currentId = is_string($id) ? $id : '';
 
@@ -440,7 +704,7 @@ final class FormFieldsRequestValidation
                 continue;
             }
 
-            $builderType = $field['metadata']['builderType'] ?? null;
+            $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field['metadata'] ?? null);
 
             // Harga hanya dihitung dari tipe field `price`; tipe lain diabaikan.
             if ($builderType !== 'price') {
