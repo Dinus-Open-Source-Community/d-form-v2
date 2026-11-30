@@ -133,6 +133,7 @@ final class FormFieldsRequestValidation
             ],
             'fields.*.metadata.withTime' => 'nullable|boolean',
             'fields.*.metadata.range' => 'nullable|boolean',
+            'fields.*.metadata.searchable' => 'nullable|boolean',
             'fields.*.metadata.minAge' => 'nullable|integer|min:0',
             'fields.*.metadata.maxAge' => 'nullable|integer|min:0',
             'fields.*.metadata.optionChoices' => 'nullable|array',
@@ -339,6 +340,7 @@ final class FormFieldsRequestValidation
                     $validationPreset = $metadata['validationPreset'] ?? null;
                     $withTime = filter_var($metadata['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $isDateRange = filter_var($metadata['range'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                    $isSearchableDropdown = filter_var($metadata['searchable'] ?? false, FILTER_VALIDATE_BOOLEAN);
                     $isMultiDate = filter_var($metadata['multiple'] ?? false, FILTER_VALIDATE_BOOLEAN)
                         && ($field['type'] ?? null) === 'datePicker';
                     $minimumAge = $metadata['minAge'] ?? null;
@@ -396,6 +398,61 @@ final class FormFieldsRequestValidation
                             "fields.{$index}.metadata.multiple",
                             'Multiple dates cannot be combined with withTime, range, or the birth date preset.'
                         );
+                    }
+
+                    if ($isSearchableDropdown) {
+                        $isDropdown = ($field['type'] ?? null) === 'select'
+                            && ($metadata['builderType'] ?? null) === 'dropdown';
+                        $isMultipleSelect = filter_var(
+                            $metadata['is_multiple'] ?? false,
+                            FILTER_VALIDATE_BOOLEAN,
+                        );
+                        $dynamicOptionSource = is_string($metadata['options_source'] ?? null)
+                            && trim($metadata['options_source']) !== '';
+
+                        if (! $isDropdown || $isMultipleSelect || $dynamicOptionSource) {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.searchable",
+                                'Searchable is only valid for a static single-select dropdown.'
+                            );
+                        }
+
+                        $optionChoices = $metadata['optionChoices'] ?? null;
+                        if (! is_array($optionChoices) || ! array_is_list($optionChoices) || $optionChoices === []) {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.optionChoices",
+                                'Searchable dropdowns must define static options with unique ids and labels.'
+                            );
+                        } else {
+                            $seenOptionIds = [];
+                            foreach ($optionChoices as $optionIndex => $optionChoice) {
+                                $optionId = is_array($optionChoice) ? ($optionChoice['id'] ?? null) : null;
+                                $optionLabel = is_array($optionChoice) ? ($optionChoice['label'] ?? null) : null;
+                                $hasValidId = is_string($optionId) && trim($optionId) !== '';
+                                $hasValidLabel = is_string($optionLabel) && trim($optionLabel) !== '';
+
+                                if (! $hasValidId || ! $hasValidLabel) {
+                                    $validator->errors()->add(
+                                        "fields.{$index}.metadata.optionChoices.{$optionIndex}",
+                                        'Each searchable dropdown option must have a non-empty id and label.'
+                                    );
+
+                                    continue;
+                                }
+
+                                $normalizedOptionId = trim($optionId);
+                                if (isset($seenOptionIds[$normalizedOptionId])) {
+                                    $validator->errors()->add(
+                                        "fields.{$index}.metadata.optionChoices.{$optionIndex}.id",
+                                        'Searchable dropdown option ids must be unique.'
+                                    );
+
+                                    continue;
+                                }
+
+                                $seenOptionIds[$normalizedOptionId] = true;
+                            }
+                        }
                     }
 
                     if (($isDateRange || $isMultiDate) && is_array($fieldRules)) {

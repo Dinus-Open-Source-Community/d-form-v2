@@ -278,6 +278,61 @@ class FormAnswersExportTest extends TestCase
         }
     }
 
+    public function test_searchable_dropdown_exports_the_option_label_instead_of_its_id(): void
+    {
+        $owner = $this->admin();
+        $event = $this->eventOwnedBy($owner);
+        $form = $this->form($event);
+        $user = $this->member();
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'selectInput',
+            'name' => 'major',
+            'label' => 'Program studi',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'dropdown',
+                'searchable' => true,
+                'optionChoices' => [
+                    ['id' => 'option-cs', 'label' => 'Teknik Informatika'],
+                    ['id' => 'option-is', 'label' => 'Sistem Informasi'],
+                ],
+            ],
+        ]);
+        FormAnswer::factory()->create([
+            'form_id' => $form->id,
+            'user_id' => $user->id,
+            'answers' => ['major' => 'option-is'],
+        ]);
+
+        $csvResponse = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-csv', ['event' => $event, 'form' => $form]));
+        $csvResponse->assertOk();
+        $this->assertStringContainsString('Sistem Informasi', $csvResponse->streamedContent());
+        $this->assertStringNotContainsString('option-is', $csvResponse->streamedContent());
+
+        $zipResponse = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-zip', ['event' => $event, 'form' => $form]));
+        $zipResponse->assertOk();
+
+        $copy = tempnam(sys_get_temp_dir(), 'dform-test-searchable-dropdown-');
+        self::assertNotFalse($copy);
+        copy($zipResponse->baseResponse->getFile()->getPathname(), $copy);
+
+        $zip = new ZipArchive();
+        self::assertTrue($zip->open($copy) === true);
+
+        try {
+            $csv = (string) $zip->getFromName('jawaban.csv');
+            $this->assertStringContainsString('Sistem Informasi', $csv);
+            $this->assertStringNotContainsString('option-is', $csv);
+        } finally {
+            $zip->close();
+            @unlink($copy);
+        }
+    }
+
     public function test_unrelated_admin_cannot_export_answers(): void
     {
         $event = $this->eventOwnedBy($this->admin());

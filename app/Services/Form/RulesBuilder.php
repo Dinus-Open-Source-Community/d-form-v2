@@ -111,6 +111,7 @@ class RulesBuilder
 
             if ($field->input_type === 'selectInput') {
                 $isMultiple = filter_var($metadata['is_multiple'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $isSearchable = filter_var($metadata['searchable'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
                 if ($isMultiple) {
                     $ruleSet['is_multiple'] = true;
@@ -118,11 +119,18 @@ class RulesBuilder
                         $ruleSet['allowed_choices'] = $choices;
                     }
                 }
+
+                if ($isSearchable) {
+                    $ruleSet['searchable_dropdown'] = true;
+                    $ruleSet['allowed_choice_ids'] = self::searchableOptionIds($metadata['optionChoices'] ?? null);
+                    $ruleSet['scalar_guard'] = 'string';
+                }
             }
 
             if (
                 in_array($field->input_type, ['selectInput', 'radio'], true)
                 && self::choicesAreNumeric($choices)
+                && empty($ruleSet['searchable_dropdown'])
             ) {
                 $ruleSet['scalar_guard'] = 'numeric';
             }
@@ -263,6 +271,20 @@ class RulesBuilder
                 if ($isMultipleFile) {
                     $laravelRules["{$fieldName}.*"] = self::fileElementRules($rules);
                 }
+                continue;
+            }
+
+            if (! empty($rules['searchable_dropdown'])) {
+                $mappedRules[] = $isRequired ? 'required' : 'nullable';
+                if ($requireScalarString) {
+                    $mappedRules[] = 'string';
+                }
+                $optionIds = is_array($rules['allowed_choice_ids'] ?? null)
+                    ? $rules['allowed_choice_ids']
+                    : [];
+                $mappedRules[] = Rule::in($optionIds);
+                $laravelRules[$fieldName] = $mappedRules;
+
                 continue;
             }
 
@@ -570,6 +592,32 @@ class RulesBuilder
         }
 
         return $choices;
+    }
+
+    /**
+     * Extracts stable option identifiers from a static searchable dropdown list.
+     *
+     * @return list<string>
+     */
+    private static function searchableOptionIds(mixed $optionChoices): array
+    {
+        if (! is_array($optionChoices) || ! array_is_list($optionChoices)) {
+            return [];
+        }
+
+        $optionIds = [];
+        foreach ($optionChoices as $choice) {
+            if (! is_array($choice) || ! is_string($choice['id'] ?? null)) {
+                continue;
+            }
+
+            $optionId = trim($choice['id']);
+            if ($optionId !== '' && ! in_array($optionId, $optionIds, true)) {
+                $optionIds[] = $optionId;
+            }
+        }
+
+        return $optionIds;
     }
 
     /**
