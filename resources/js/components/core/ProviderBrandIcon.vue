@@ -5,7 +5,7 @@
  * `Google` memakai empat warna brand, `GitHub` memakai `currentColor`.
  */
 const props = defineProps<{
-    provider: 'google' | 'github';
+    provider: 'google' | 'github' | 'doscom-sso';
 }>();
 </script>
 

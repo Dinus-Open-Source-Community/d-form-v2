@@ -7,6 +7,7 @@ enum SocialProvider: string
 {
     case Google = 'google';
     case Github = 'github';
+    case DoscomSSO = 'doscom-sso';
 
     /** Kolom `users` yang menyimpan provider id. */
     public function userColumn(): string
@@ -14,6 +15,7 @@ enum SocialProvider: string
         return match ($this) {
             self::Google => 'google_id',
             self::Github => 'github_id',
+            self::DoscomSSO => 'doscom_sso_id',
         };
     }
 
@@ -22,6 +24,7 @@ enum SocialProvider: string
         return match ($this) {
             self::Google => 'Google',
             self::Github => 'GitHub',
+            self::DoscomSSO => 'Doscom SSO',
         };
     }
 
@@ -31,6 +34,7 @@ enum SocialProvider: string
         return match ($this) {
             self::Google => 'auth.google.callback',
             self::Github => 'auth.github.callback',
+            self::DoscomSSO => 'auth.doscom-sso.callback',
         };
     }
 
