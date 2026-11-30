@@ -36,7 +36,7 @@ async function waitForHydration(page: Page): Promise<void> {
  */
 async function pickFutureClosedAt(page: Page): Promise<void> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
-        await page.locator('#create-closed-date').click();
+        await page.locator('#builder-closed-date').click();
         await page.locator('[data-slot="calendar-next-button"]').click();
 
         const cell = page.locator('[data-reka-calendar-cell-trigger]:not([disabled])').nth(15);
@@ -44,7 +44,7 @@ async function pickFutureClosedAt(page: Page): Promise<void> {
         await expect(cell).toBeVisible();
         await cell.click();
 
-        const text = (await page.locator('#create-closed-date').innerText()).trim();
+        const text = (await page.locator('#builder-closed-date').innerText()).trim();
 
         if (text !== '' && !/pilih tanggal/i.test(text)) return;
     }
@@ -54,7 +54,7 @@ async function pickFutureClosedAt(page: Page): Promise<void> {
 
 /** Tombol simpan yang benar-benar terlihat di header tab (desktop). */
 function saveControls(page: Page): Locator {
-    return page.getByRole('button', { name: /^(Simpan|Save Form)$/ }).filter({ visible: true });
+    return page.getByRole('button', { name: /^(Simpan|Simpan & terbitkan)$/ }).filter({ visible: true });
 }
 
 /**
@@ -98,7 +98,7 @@ test.describe('D-Kelas: create, sync kelas, publish, isi form', () => {
             await expect(page.getByRole('button', { name: 'Ubah field Kelas' })).toBeVisible();
 
             await page.getByRole('tab', { name: /pengaturan form/i }).click();
-            await expect(page.locator('#create-purpose')).toContainText('D-Kelas');
+            await expect(page.locator('#builder-purpose')).toContainText('D-Kelas');
             await page.getByRole('tab', { name: 'Editor' }).click();
 
             // Kanvas hanya punya satu field: sistem Kelas.
@@ -193,9 +193,7 @@ test.describe('D-Kelas: create, sync kelas, publish, isi form', () => {
             await expect(classGroup.getByText(SYNCED_COURSE.title, { exact: true })).toHaveCount(0);
 
             await classGroup.getByText(GOLANG_COURSE.title, { exact: true }).click();
-            await expect(
-                page.locator(`input[type="radio"][value="${GOLANG_COURSE.title}"]`)
-            ).toBeChecked();
+            await expect(page.locator(`input[type="radio"][value="${GOLANG_COURSE.title}"]`)).toBeChecked();
         } finally {
             try {
                 clearDuCourses(SEEDED_UID_PREFIX);

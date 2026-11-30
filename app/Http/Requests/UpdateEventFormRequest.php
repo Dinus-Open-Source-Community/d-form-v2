@@ -2,12 +2,12 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\EventFormVisibility;
 use App\Http\Requests\Concerns\ConvertsLegacyDataUrls;
 use App\Http\Requests\Concerns\SanitizesRichHtmlInput;
 use App\Models\Event;
 use App\Models\Form;
 use App\Support\FormFieldsRequestValidation;
+use App\Support\Forms\FormHeaderRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -58,21 +58,11 @@ class UpdateEventFormRequest extends FormRequest
 
         if ($this->isDraftAutosave()) {
             return array_merge(
+                FormHeaderRules::rules(partial: true),
                 [
                     'autosave' => 'sometimes|boolean',
                     'publish' => 'sometimes|boolean',
                     'status' => ['sometimes', Rule::in(['published'])],
-                    'title' => 'nullable|string|max:100',
-                    'description' => 'nullable|string',
-                    'success_content' => 'nullable|string',
-                    'closed_at' => 'nullable|date',
-                    // `min:1` hanya berlaku bila key dikirim; key yang tidak ada
-                    // tidak divalidasi sama sekali oleh Validator.
-                    'visible_for' => 'nullable|array|min:1',
-                    'visible_for.*' => [Rule::enum(EventFormVisibility::class)],
-                    'banner_url' => 'nullable|string',
-                    'banner_caption' => 'nullable|string|max:255',
-                    'fields' => 'nullable|array',
                 ],
                 FormFieldsRequestValidation::formMetadataRules(requirePurpose: false),
                 FormFieldsRequestValidation::nestedFieldRules(),
@@ -80,16 +70,8 @@ class UpdateEventFormRequest extends FormRequest
         }
 
         return array_merge(
+            FormHeaderRules::rules(partial: false),
             [
-                'title' => 'required|string|max:100',
-                'description' => 'required|string',
-                'success_content' => 'nullable|string',
-                'closed_at' => 'required|date',
-                'visible_for' => 'required|array|min:1',
-                'visible_for.*' => [Rule::enum(EventFormVisibility::class)],
-                'banner_url' => 'nullable|string',
-                'banner_caption' => 'nullable|string|max:255',
-                'fields' => 'nullable|array',
                 // Sama seperti EventService::create/update: `publish` memindahkan status
                 // form ke Published hanya setelah seluruh validasi di request ini lolos.
                 'publish' => 'sometimes|boolean',
@@ -109,22 +91,7 @@ class UpdateEventFormRequest extends FormRequest
      */
     public function messages(): array
     {
-        return [
-            'title.required' => 'Please enter the form title.',
-            'title.string' => 'Form title must be valid text.',
-            'title.max' => 'Form title cannot be longer than 100 characters.',
-            'description.required' => 'Please enter a description for the form.',
-            'description.string' => 'Form description must be valid text.',
-            'closed_at.required' => 'Please select when the form closes.',
-            'closed_at.date' => 'Form close date must be a valid date.',
-            'visible_for.required' => 'Please select who can see this form.',
-            'visible_for.array' => 'Form visibility must be a list of options.',
-            'visible_for.min' => 'Please select at least one visibility option.',
-            'banner_url.string' => 'Banner URL must be valid text.',
-            'banner_caption.string' => 'Banner caption must be valid text.',
-            'banner_caption.max' => 'Banner caption cannot be longer than 255 characters.',
-            'fields.array' => 'Form fields must be a valid list.',
-        ];
+        return FormHeaderRules::messages();
     }
 
     public function withValidator(Validator $validator): void

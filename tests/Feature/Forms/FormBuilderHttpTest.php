@@ -4,10 +4,12 @@ namespace Tests\Feature\Forms;
 
 use App\Models\Event;
 use App\Models\Form;
+use App\Models\FormAnswer;
 use App\Models\FormField;
 use App\Models\FormSession;
 use App\Models\User;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Services\Du\DuCourseFieldService;
 use App\Support\FormFieldsRequestValidation;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -97,6 +99,57 @@ class FormBuilderHttpTest extends TestCase
                     'attendance_count' => 0,
                 ]])
             );
+    }
+
+    public function test_form_show_omits_answer_payload_outside_answers_tab(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $event = Event::factory()->create();
+        $form = Form::factory()->create(['event_id' => $event->id]);
+        FormAnswer::factory()->create([
+            'form_id' => $form->id,
+            'user_id' => null,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Events/Forms/Show')
+                ->where('hasSubmissions', true)
+                ->has('exportUrls')
+                ->missing('submissions')
+                ->missing('submissionsCount')
+                ->missing('submissionsPagination')
+                ->missing('selectableSubmissionIds')
+                ->missing('bulkSelectableTotal'));
+    }
+
+    public function test_form_show_includes_answer_payload_for_answers_tab(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $event = Event::factory()->create();
+        $form = Form::factory()->create(['event_id' => $event->id]);
+        FormAnswer::factory()->create([
+            'form_id' => $form->id,
+            'user_id' => null,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('dashboard.events.forms.show', [
+                'event' => $event,
+                'form' => $form,
+                'tab' => 'jawaban',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Events/Forms/Show')
+                ->has('submissions', 1)
+                ->where('submissionsCount', 1)
+                ->where('submissionsPagination.total', 1)
+                ->where('bulkSelectableLimit', 100));
     }
 
     public function test_upload_metadata_survives_field_save_and_reload(): void
@@ -412,6 +465,194 @@ class FormBuilderHttpTest extends TestCase
         $this->assertSame('Keep caption', $form->banner_caption);
     }
 
+    public function test_changing_purpose_from_d_kelas_to_registration_removes_the_system_field(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $event = Event::factory()->create();
+        $form = Form::factory()->create([
+            'event_id' => $event->id,
+            'metadata' => ['purpose' => 'd_kelas', 'registration_mode' => 'single'],
+        ]);
+        $systemField = app(DuCourseFieldService::class)->ensure($form);
+
+        $this->actingAs($admin)
+            ->put($this->formUpdatePath($event, $form), $this->settingsPayload($form, 'registration', [
+                $this->inputFieldRow('nama', 'Nama'),
+            ]))
+            ->assertRedirect(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->assertSessionHasNoErrors();
+
+        $form->refresh();
+        $this->assertSame('registration', $form->metadata['purpose']);
+        $this->assertSame(0, $form->formFields()->where('name', 'du_course_uid')->count());
+        $this->assertSoftDeleted('form_fields', ['id' => $systemField->id]);
+        $this->assertSame(1, $form->formFields()->count());
+    }
+
+    public function test_changing_purpose_to_d_kelas_creates_and_forces_the_system_field(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $event = Event::factory()->create();
+        $form = Form::factory()->create([
+            'event_id' => $event->id,
+            'metadata' => ['purpose' => 'registration', 'registration_mode' => 'single'],
+        ]);
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'name' => 'nama',
+            'label' => 'Nama',
+            'input_type' => 'input',
+            'order' => 1,
+            'metadata' => ['type' => 'text', 'rules' => []],
+        ]);
+        $existing = $form->formFields()->where('name', 'nama')->firstOrFail();
+
+        // Baris field sistem tidak dikirim klien: server harus membuat dan mempertahankannya.
+        $this->actingAs($admin)
+            ->put($this->formUpdatePath($event, $form), $this->settingsPayload($form, 'd_kelas', [
+                $this->inputFieldRow('nama', 'Nama', $existing->id),
+            ]))
+            ->assertRedirect(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->assertSessionHasNoErrors();
+
+        $form->refresh();
+        $this->assertSame('d_kelas', $form->metadata['purpose']);
+
+        $systemField = $form->formFields()->where('name', 'du_course_uid')->firstOrFail();
+        $this->assertSame('selectInput', $systemField->input_type);
+        $this->assertTrue($systemField->metadata['system']);
+        $this->assertTrue($systemField->metadata['locked']);
+        $this->assertSame('du_catalog', $systemField->metadata['options_source']);
+        $this->assertTrue($systemField->metadata['rules']['required']);
+        $this->assertSame(1, $form->formFields()->where('name', 'nama')->count());
+    }
+
+    public function test_returning_to_d_kelas_after_leaving_accepts_a_new_client_system_field_id(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $event = Event::factory()->create();
+        $form = Form::factory()->create([
+            'event_id' => $event->id,
+            'metadata' => ['purpose' => 'd_kelas', 'registration_mode' => 'single'],
+        ]);
+        $systemField = app(DuCourseFieldService::class)->ensure($form);
+
+        $this->actingAs($admin)
+            ->put($this->formUpdatePath($event, $form), $this->settingsPayload($form, 'registration', [
+                $this->inputFieldRow('nama', 'Nama'),
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)
+            ->put($this->formUpdatePath($event, $form), $this->settingsPayload($form, 'd_kelas', [
+                [
+                    'id' => (string) Str::uuid(),
+                    'label' => 'Kelas',
+                    'description' => null,
+                    'type' => 'select',
+                    'name' => 'du_course_uid',
+                    'order' => 0,
+                    'metadata' => [
+                        'system' => true,
+                        'locked' => true,
+                        'options_source' => 'du_catalog',
+                        'duplicatable' => true,
+                        'is_multiple' => false,
+                        'rules' => ['required' => true],
+                    ],
+                ],
+            ]))
+            ->assertSessionHasNoErrors();
+
+        $form->refresh();
+        $this->assertSame('d_kelas', $form->metadata['purpose']);
+        $this->assertSame(1, $form->formFields()->where('name', 'du_course_uid')->count());
+        $this->assertSame($systemField->id, $form->formFields()->where('name', 'du_course_uid')->value('id'));
+    }
+
+    public function test_ensure_heals_duplicate_live_d_kelas_system_rows(): void
+    {
+        $form = Form::factory()->create([
+            'metadata' => ['purpose' => 'd_kelas', 'registration_mode' => 'single'],
+        ]);
+        $system = app(DuCourseFieldService::class)->ensure($form);
+        $duplicate = FormField::factory()->create([
+            'form_id' => $form->id,
+            'name' => 'du_course_uid',
+            'label' => 'Kelas',
+            'input_type' => 'selectInput',
+            'order' => 1,
+            'metadata' => ['rules' => ['required' => true], 'is_multiple' => false],
+        ]);
+
+        app(DuCourseFieldService::class)->ensure($form);
+
+        $this->assertSame(1, $form->formFields()->where('name', 'du_course_uid')->count());
+        $this->assertSame($system->id, $form->formFields()->where('name', 'du_course_uid')->value('id'));
+        $this->assertSoftDeleted('form_fields', ['id' => $duplicate->id]);
+    }
+
+    public function test_field_channel_collapses_duplicate_d_kelas_system_rows_and_strips_it_when_purpose_changes(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $event = Event::factory()->create();
+        $form = Form::factory()->create([
+            'event_id' => $event->id,
+            'metadata' => ['purpose' => 'd_kelas', 'registration_mode' => 'single'],
+        ]);
+        $system = app(DuCourseFieldService::class)->ensure($form);
+
+        $duplicate = FormField::factory()->create([
+            'form_id' => $form->id,
+            'name' => 'du_course_uid',
+            'label' => 'Kelas',
+            'input_type' => 'selectInput',
+            'order' => 1,
+            'metadata' => ['rules' => ['required' => true], 'is_multiple' => false],
+        ]);
+
+        $row = static fn (string $id): array => [
+            'id' => $id,
+            'label' => 'Kelas',
+            'description' => null,
+            'type' => 'select',
+            'name' => 'du_course_uid',
+            'order' => 0,
+            'metadata' => [
+                'system' => true,
+                'locked' => true,
+                'options_source' => 'du_catalog',
+                'duplicatable' => true,
+                'is_multiple' => false,
+                'rules' => ['required' => true],
+            ],
+        ];
+
+        $this->actingAs($admin)
+            ->postJson($this->fieldSavePath($event, $form), [
+                'fields' => [$row((string) Str::uuid())],
+            ])
+            ->assertOk();
+
+        $this->assertSame(1, $form->formFields()->where('name', 'du_course_uid')->count());
+        $this->assertSoftDeleted('form_fields', ['id' => $duplicate->id]);
+
+        $form->update(['metadata' => ['purpose' => 'registration', 'registration_mode' => 'single']]);
+
+        $this->actingAs($admin)
+            ->postJson($this->fieldSavePath($event, $form), [
+                'fields' => [$row($system->id)],
+            ])
+            ->assertOk();
+
+        $this->assertSame(0, $form->formFields()->where('name', 'du_course_uid')->count());
+        $this->assertSoftDeleted('form_fields', ['id' => $system->id]);
+    }
+
     public function test_fields_key_must_be_present_even_though_it_may_be_empty(): void
     {
         $admin = User::factory()->create();
@@ -574,5 +815,45 @@ class FormBuilderHttpTest extends TestCase
             'event' => $event,
             'form' => $form,
         ], false);
+    }
+
+    private function formUpdatePath(Event $event, Form $form): string
+    {
+        return route('dashboard.events.forms.update', [
+            'event' => $event,
+            'form' => $form,
+        ], false);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $fields
+     * @return array<string, mixed>
+     */
+    private function settingsPayload(Form $form, string $purpose, array $fields): array
+    {
+        return [
+            'title' => $form->title,
+            'description' => $form->description,
+            'closed_at' => now()->addDays(10)->format('Y-m-d H:i:s'),
+            'visible_for' => ['public'],
+            'banner_url' => null,
+            'banner_caption' => null,
+            'metadata' => ['purpose' => $purpose, 'registration_mode' => 'single'],
+            'fields' => $fields,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function inputFieldRow(string $name, string $label, ?string $id = null): array
+    {
+        return [
+            'id' => $id ?? (string) Str::uuid(),
+            'label' => $label,
+            'description' => null,
+            'type' => 'input',
+            'name' => $name,
+            'order' => 1,
+            'metadata' => ['type' => 'text', 'rules' => []],
+        ];
     }
 }

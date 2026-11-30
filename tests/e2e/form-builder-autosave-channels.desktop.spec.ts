@@ -4,12 +4,33 @@ import { cleanupOwnerFixture, createOwnerFixture, expect, ownerIdentityForTest, 
 import { readEnvironment } from './support/environment';
 import { isTinkerRecord, requireTinkerString } from './support/tinker';
 
+/** PNG 4x4 hasil GD: lolos deteksi tipe server dan bisa didekode `createImageBitmap`. */
+const VALID_PNG_BYTES: Buffer = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAAFElEQVQImWPkqjjBAANMDEgANwcAQLoBUlac4vkAAAAASUVORK5CYII=',
+    'base64'
+);
+
 /** Event milik admin yang login (draf hanya untuk pembuat acara). */
 function createAdminOwnedEvent(testInfo: TestInfo): { eventId: string; cleanup: () => void } {
     const identity = ownerIdentityForTest(testInfo);
     const owner = createOwnerFixture(identity, readEnvironment().adminEmail);
 
     return { eventId: owner.eventId, cleanup: (): void => cleanupOwnerFixture(identity) };
+}
+
+/**
+ * Route `forms/draft` memakai limiter `du-sync` (6/menit per user). Satu test file
+ * melakukan beberapa kali load/reload halaman create; reset bucket agar test tidak
+ * saling memakan kuota dalam menit yang sama.
+ */
+function resetDraftThrottleBucket(): void {
+    const email = readEnvironment().adminEmail;
+
+    runArtisanCommand([
+        'tinker',
+        '--execute',
+        `$id = \\App\\Models\\User::where('email', '${email}')->value('id'); \\Illuminate\\Support\\Facades\\RateLimiter::clear(md5('du-sync'.$id));`,
+    ]);
 }
 
 interface IFormRow {
@@ -61,6 +82,18 @@ function readSectionCount(formId: string): number {
     return typeof parsed === 'number' ? parsed : 0;
 }
 
+/** Banner tersimpan pada satu form (dibaca dari DB). */
+function readBannerUrl(formId: string): string {
+    const raw = runArtisanCommand([
+        'tinker',
+        '--execute',
+        `echo json_encode(\\Illuminate\\Support\\Facades\\DB::table('forms')->where('id', '${formId}')->value('banner_url'));`,
+    ]);
+    const parsed: unknown = JSON.parse(raw);
+
+    return typeof parsed === 'string' ? parsed : '';
+}
+
 async function waitForHydration(page: Page): Promise<void> {
     await page.waitForFunction(
         (): boolean => {
@@ -73,21 +106,12 @@ async function waitForHydration(page: Page): Promise<void> {
     );
 }
 
-/** Hitung request autosave (PUT settings / POST fields) sejak dipanggil. */
-function countAutosaveRequests(page: Page, eventId: string): { count: () => number; reset: () => void } {
-    const pattern = new RegExp(`/admin/events/${eventId}/forms/[0-9a-f-]+(/fields)?$`);
-    let total = 0;
-
-    page.on('request', (request): void => {
-        if (request.method() === 'GET') return;
-        if (pattern.test(new URL(request.url()).pathname)) total += 1;
+test.describe('autosave dua kanal', () => {
+    test.beforeEach((): void => {
+        resetDraftThrottleBucket();
     });
 
-    return { count: (): number => total, reset: (): void => undefined };
-}
-
-test.describe('autosave dua kanal', () => {
-    test('section saja = 0 request; field pertama = satu POST /fields tanpa data header', async ({ page }) => {
+    test('section mengirim metadata; field pertama mengirim fields tanpa header', async ({ page }) => {
         const owned = createAdminOwnedEvent(test.info());
 
         try {
@@ -110,20 +134,32 @@ test.describe('autosave dua kanal', () => {
                 requests.push({ method: request.method(), path, body: request.postData() ?? '' });
             });
 
-            const sectionsBefore = readSectionCount(formId);
-
-            // Section saja: tidak ada request autosave sama sekali.
+            // Section saja: hanya kanal settings dengan metadata yang berubah.
             await page.getByRole('button', { name: /tambah bagian setelah ini/i }).click();
-            await expect(page.getByText('Bagian 2', { exact: true })).toBeVisible();
-            await page.waitForTimeout(1_500);
+            await expect(page.getByRole('textbox', { name: 'Nama bagian' })).toHaveValue('Bagian 2');
+            await expect(page.getByTestId('autosave-status')).toContainText('Tersimpan', { timeout: 20_000 });
 
-            expect(requests, 'tambah section tidak boleh memicu autosave').toEqual([]);
-            expect(readSectionCount(formId)).toBe(sectionsBefore);
+            await expect.poll((): number => readSectionCount(formId), { timeout: 20_000 }).toBe(2);
+
+            const settingsRequests = requests.filter((entry) => entry.method === 'PUT');
+
+            expect(settingsRequests).toHaveLength(1);
+            expect(requests.some((entry) => entry.path.endsWith('/fields'))).toBe(false);
+
+            const settingsBody = JSON.parse(settingsRequests[0]?.body ?? '{}') as Record<string, unknown>;
+
+            expect(Object.keys(settingsBody).sort()).toEqual(['autosave', 'metadata']);
+            requests.length = 0;
 
             // Field pertama membuka kanal fields: satu POST /fields tanpa data header.
             await page.getByRole('button', { name: /text inputs/i }).click();
             const shortText = page.getByText('Short Text', { exact: true }).first();
             const canvas = page.getByTestId('form-builder-canvas');
+            const fieldsPost = page.waitForRequest(
+                (request): boolean =>
+                    request.method() === 'POST' && new URL(request.url()).pathname.endsWith(`/forms/${formId}/fields`),
+                { timeout: 20_000 }
+            );
 
             for (let attempt = 0; attempt < 2; attempt += 1) {
                 await shortText.dragTo(canvas, { targetPosition: { x: 40, y: 60 }, timeout: 20_000 });
@@ -136,28 +172,27 @@ test.describe('autosave dua kanal', () => {
                 }
             }
 
+            const fieldsRequest = await fieldsPost;
             await expect(page.getByTestId('autosave-status')).toContainText('Tersimpan', { timeout: 20_000 });
 
-            const fieldsRequests = requests.filter((entry) => entry.path.endsWith('/fields'));
-
-            expect(fieldsRequests).toHaveLength(1);
-            expect(fieldsRequests[0]?.method).toBe('POST');
-
-            const body = JSON.parse(fieldsRequests[0]?.body ?? '{}') as Record<string, unknown>;
+            const body = fieldsRequest.postDataJSON() as Record<string, unknown>;
 
             // Payload fields murni: hanya kunci `fields`.
             expect(Object.keys(body)).toEqual(['fields']);
             expect(Array.isArray(body.fields)).toBe(true);
 
-            // Kanal fields tidak menyentuh endpoint settings (tidak ada header/section).
-            expect(requests.every((entry) => !entry.path.endsWith(`/forms/${formId}`))).toBe(true);
-            expect(readSectionCount(formId)).toBe(sectionsBefore);
+            // Kanal fields tidak menyentuh endpoint settings.
+            expect(
+                requests.every((entry) => !(entry.method === 'PUT' && entry.path.endsWith(`/forms/${formId}`)))
+            ).toBe(true);
 
-            // Field bertahan setelah reload; section tidak ikut di-autosave.
+            // Field dan section bertahan setelah reload. Builder membuka bagian pertama;
+            // field tersimpan di bagian kedua, jadi pindah dulu sebelum menghitung baris.
             await page.reload({ waitUntil: 'domcontentloaded' });
             await waitForHydration(page);
+            await page.getByRole('button', { name: 'Berikutnya' }).click();
             await expect(page.locator('.fb-field-row')).toHaveCount(1);
-            expect(readSectionCount(formId)).toBe(sectionsBefore);
+            expect(readSectionCount(formId)).toBe(2);
         } finally {
             owned.cleanup();
         }
@@ -249,8 +284,8 @@ test.describe('autosave dua kanal', () => {
             const headerPut = await headerPutPromise;
             const headerBody = headerPut.postDataJSON() as Record<string, unknown>;
 
-            // Payload kanal header: judul + deskripsi (draf), tanpa field/metadata.
-            expect(Object.keys(headerBody).sort()).toEqual(['autosave', 'description', 'title']);
+            // Payload kanal settings: hanya key yang berubah + flag autosave.
+            expect(Object.keys(headerBody).sort()).toEqual(['autosave', 'title']);
             expect(fieldsRequests).toEqual([]);
 
             await expect
@@ -260,6 +295,45 @@ test.describe('autosave dua kanal', () => {
             await page.reload({ waitUntil: 'domcontentloaded' });
             await waitForHydration(page);
             await expect(page.locator('#f-title')).toHaveValue('Judul Saja');
+        } finally {
+            owned.cleanup();
+        }
+    });
+
+    test('banner draf tersimpan sebagai path server dan tetap ada setelah reload', async ({ page }) => {
+        const owned = createAdminOwnedEvent(test.info());
+
+        try {
+            await page.goto(`/admin/events/${owned.eventId}/forms/create`, { waitUntil: 'domcontentloaded' });
+            await expect(page.locator('#f-title')).toBeVisible();
+            await waitForHydration(page);
+
+            const formId = readForms(owned.eventId)[0]?.id ?? '';
+            expect(formId).not.toBe('');
+
+            const uploadResponse = page.waitForResponse(
+                (response): boolean =>
+                    response.request().method() === 'POST' &&
+                    new URL(response.url()).pathname.endsWith(`/forms/${formId}/images`)
+            );
+
+            await page
+                .locator('input[type=file][accept="image/png,image/jpeg,image/gif"]')
+                .first()
+                .setInputFiles({ name: 'banner.png', mimeType: 'image/png', buffer: VALID_PNG_BYTES });
+
+            expect((await uploadResponse).status(), 'banner tersimpan').toBe(200);
+            await expect(page.getByTestId('builder-banner-preview')).toBeVisible({ timeout: 20_000 });
+
+            // Autosave menyimpan referensi kanonis dari server (path disk), bukan blob/data URL.
+            await expect
+                .poll((): string => readBannerUrl(formId), { timeout: 20_000 })
+                .toMatch(new RegExp(`^form-images/${formId}/`));
+
+            await page.reload({ waitUntil: 'domcontentloaded' });
+            await waitForHydration(page);
+
+            await expect(page.getByTestId('builder-banner-preview')).toBeVisible({ timeout: 20_000 });
         } finally {
             owned.cleanup();
         }

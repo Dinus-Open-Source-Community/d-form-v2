@@ -1,15 +1,11 @@
 /**
  * Bentuk data autosave form builder, dipisah per domain:
- * - **Header** (judul + deskripsi) — sinkron sendiri saat keduanya berubah.
- * - **Fields** (daftar field saja) — `POST {form}/fields`, tanpa data header.
+ * - **Header/settings** (judul, deskripsi, banner, tanggal, visibilitas, metadata)
+ *   — draf hanya mengirim key yang berubah; form published mengirim payload lengkap.
+ * - **Fields** (daftar field saja) — `POST {form}/fields`, hanya saat daftar berubah.
  *
- * Konsekuensi pemisahan ketat ini: **struktur section tidak pernah di-autosave**
- * (kanal fields tidak membawa `metadata`); section hanya tersimpan lewat simpan
- * manual/publish yang mengirim payload lengkap.
- *
- * Murni: tanpa ref, DOM, atau network. Pemetaan builder → payload backend
- * (`toBackendFields`) tetap di hook pemilik siklus builder karena `lib/` tidak boleh
- * mengimpor layer komponen.
+ * Pemetaan builder → payload backend (`toBackendFields`) tetap di hook pemilik siklus
+ * builder karena `lib/` tidak boleh mengimpor layer komponen.
  */
 
 import { cleanStoredImageUrl } from '@/lib/builderImageSanitizer';
@@ -22,6 +18,23 @@ export interface IFormBuilderBannerState {
     bannerUrl: string;
     caption: string;
 }
+
+/** Key settings draf yang boleh dikirim terpisah per perubahan. */
+export const FORM_BUILDER_SETTINGS_KEYS = [
+    'title',
+    'description',
+    'success_content',
+    'closed_at',
+    'visible_for',
+    'banner_url',
+    'banner_caption',
+    'metadata',
+] as const;
+
+export type TFormBuilderSettingsKey = (typeof FORM_BUILDER_SETTINGS_KEYS)[number];
+
+/** Nilai payload settings dalam bentuk yang siap dikirim ke `PUT {form}`. */
+export type TFormBuilderSettingsValues = Record<TFormBuilderSettingsKey, unknown>;
 
 /** State builder yang dibaca tepat saat payload dibangun (bukan salinan reaktif). */
 export interface IFormBuilderDraftState {
@@ -67,12 +80,12 @@ export function isFormBuilderHeaderComplete(state: IFormBuilderDraftState): bool
     );
 }
 
-/** Payload `PUT {form}`: settings bertipe, dengan opsi `fields`/`publish`/`autosave`. */
-export function buildFormBuilderSettingsPayload(
-    state: IFormBuilderDraftState,
-    options: IFormBuilderSettingsPayloadOptions = {}
-): Record<string, unknown> {
-    const payload: Record<string, unknown> = {
+/**
+ * Nilai settings dalam bentuk payload. Satu sumber untuk payload penuh dan payload
+ * parsial agar key banner tidak pernah berbeda antar jalur (dan tidak pernah blob/data URL).
+ */
+export function buildFormBuilderSettingsValues(state: IFormBuilderDraftState): TFormBuilderSettingsValues {
+    return {
         title: state.title,
         description: state.description,
         success_content: state.successContent,
@@ -82,6 +95,33 @@ export function buildFormBuilderSettingsPayload(
         banner_caption: state.banner.caption || null,
         metadata: toFormMetadataPayload(state.metadata),
     };
+}
+
+/**
+ * Key yang nilainya berbeda dari snapshot terakhir yang tersimpan. Hanya key ini yang
+ * dikirim saat autosave draf, sehingga metadata/field besar tidak ikut di setiap ketikan.
+ */
+export function collectChangedSettings(
+    current: TFormBuilderSettingsValues,
+    saved: Partial<TFormBuilderSettingsValues>
+): Partial<TFormBuilderSettingsValues> {
+    const changed: Partial<TFormBuilderSettingsValues> = {};
+
+    for (const key of FORM_BUILDER_SETTINGS_KEYS) {
+        if (JSON.stringify(current[key]) !== JSON.stringify(saved[key])) {
+            changed[key] = current[key];
+        }
+    }
+
+    return changed;
+}
+
+/** Payload `PUT {form}`: settings bertipe, dengan opsi `fields`/`publish`/`autosave`. */
+export function buildFormBuilderSettingsPayload(
+    state: IFormBuilderDraftState,
+    options: IFormBuilderSettingsPayloadOptions = {}
+): Record<string, unknown> {
+    const payload: Record<string, unknown> = { ...buildFormBuilderSettingsValues(state) };
 
     if (options.fields !== undefined) {
         payload.fields = options.fields;
@@ -98,22 +138,22 @@ export function buildFormBuilderSettingsPayload(
     return payload;
 }
 
-/** Payload header ringkas untuk autosave draft. */
-export function buildHeaderAutosavePayload(state: IFormBuilderDraftState): Record<string, unknown> {
-    return { title: state.title, description: state.description, autosave: true };
-}
-
 /**
- * Payload kanal header untuk `pagehide`: draf memakai header ringkas, form published
- * memakai payload lengkap (mode full mewajibkan seluruh header).
+ * Payload kanal settings untuk `pagehide`: draf hanya membawa key yang berubah
+ * (plus flag autosave), form published memakai payload lengkap karena mode full
+ * mewajibkan seluruh header.
  */
 export function buildHeaderKeepalivePayload(
     state: IFormBuilderDraftState,
     urls: IFormBuilderAutosaveUrls,
-    options: { isDraft: boolean }
+    options: { isDraft: boolean; savedSettings?: Partial<TFormBuilderSettingsValues> }
 ): IFormBuilderKeepalivePayload {
     if (options.isDraft) {
-        return { settingsUrl: urls.settingsUrl, settings: buildHeaderAutosavePayload(state) };
+        const changed = collectChangedSettings(buildFormBuilderSettingsValues(state), options.savedSettings ?? {});
+
+        if (Object.keys(changed).length === 0) return {};
+
+        return { settingsUrl: urls.settingsUrl, settings: { ...changed, autosave: true } };
     }
 
     if (!isFormBuilderHeaderComplete(state)) return {};

@@ -27,6 +27,9 @@ export interface IBuilderField {
     is_append?: boolean;
 }
 
+/** Pesan error header form builder, satu key per field yang tampil di UI. */
+export type TFormBuilderFieldErrors = Partial<Record<'title' | 'description' | 'closed_at' | 'visible_for', string>>;
+
 export type TBackendFieldType = 'input' | 'select' | 'textarea' | 'datePicker' | 'fileUpload' | 'checkbox' | 'radio';
 
 export interface IBackendField {
@@ -38,4 +41,30 @@ export interface IBackendField {
     order: number;
     metadata: Record<string, unknown>;
     is_append?: boolean;
+}
+
+/** Titik masuk halaman form builder; menentukan hidrasi dan intent simpan yang tersedia. */
+export type TFormBuilderEntryMode = 'create' | 'edit' | 'wizard';
+
+/** Aksi simpan pengguna; satu intent = satu jalur request. */
+export type TFormBuilderSaveIntent = 'save' | 'publish' | 'unpublish' | 'flush';
+
+export type TFormBuilderTabKey = 'editor' | 'jawaban' | 'settings';
+
+/** Fitur yang ditampilkan per entry point; halaman mengisi sesuai mode. */
+export interface IFormBuilderCapabilities {
+    answers: boolean;
+    publish: boolean;
+    share: boolean;
+    schedule: boolean;
+    referral: boolean;
+    history: boolean;
+    draftBootstrap: boolean;
+}
+
+/** Endpoint builder; `null` berarti form belum punya id (draf belum siap). */
+export interface IFormBuilderEndpoints {
+    fieldsUrl: string | null;
+    settingsUrl: string | null;
+    imageUploadUrl: string | null;
 }

@@ -57,13 +57,13 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 async function ensurePublished(page: Page): Promise<void> {
-    const publishButton = page.getByRole('button', { name: 'Publish form', exact: true });
+    const publishButton = page.getByRole('button', { name: 'Terbitkan', exact: true });
 
     if ((await publishButton.count()) > 0) {
         await publishButton.click();
     }
 
-    await expect(page.getByRole('button', { name: 'Jadikan draft', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Jadikan draf', exact: true })).toBeVisible();
 }
 
 test.describe('tautan berbagi form', () => {
@@ -204,8 +204,8 @@ test.describe('tautan berbagi form', () => {
                     (request.postData() ?? '').includes('"autosave":true')
                 );
             });
-            await page.getByRole('button', { name: 'Jadikan draft', exact: true }).click();
-            await expect(page.getByRole('button', { name: 'Publish form', exact: true })).toBeVisible();
+            await page.getByRole('button', { name: 'Jadikan draf', exact: true }).click();
+            await expect(page.getByRole('button', { name: 'Terbitkan', exact: true })).toBeVisible();
             await expect(page.locator('#f-title')).toHaveValue(unsavedTitle);
             expect((await draftAutosaveResponse).ok()).toBe(true);
             await expect(page.getByTestId('autosave-status')).toContainText('Tersimpan');
@@ -230,6 +230,43 @@ test.describe('tautan berbagi form', () => {
             await expect(page.locator('#f-title')).toHaveValue(unsavedTitle);
 
             expect(consoleErrors, 'page should not emit browser console errors').toEqual([]);
+        } finally {
+            cleanupOwnerFixture(owned.identity);
+        }
+    });
+
+    test('Bagikan tetap terjangkau di tab Jawaban pada desktop dan mobile', async ({ page }) => {
+        const owned = createAdminOwnedForm(test.info());
+        const showPath = `/admin/events/${owned.eventId}/forms/${owned.formId}`;
+
+        try {
+            await page.goto(`${showPath}?tab=jawaban`, { waitUntil: 'domcontentloaded' });
+            await expect(page.getByTestId('form-answers-card')).toBeVisible({ timeout: 20_000 });
+            await waitForHydration(page);
+
+            // Tab Jawaban: aksi editor disembunyikan, tetapi Bagikan + status tetap ada.
+            const shareButton = page.getByRole('button', { name: 'Bagikan', exact: true });
+            await expect(shareButton).toHaveCount(1);
+            await expect(page.getByRole('button', { name: 'Pratinjau formulir' })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Simpan', exact: true })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Jadikan draf', exact: true })).toHaveCount(1);
+
+            await shareButton.click();
+            await expect(page.getByRole('dialog')).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(page.getByRole('dialog')).toHaveCount(0);
+
+            // Bar mobile mempertahankan Bagikan + status dan menyembunyikan pratinjau/simpan.
+            await page.setViewportSize({ width: 375, height: 900 });
+            await page.goto(`${showPath}?tab=jawaban`, { waitUntil: 'domcontentloaded' });
+            await expect(page.getByTestId('form-answers-card')).toBeVisible({ timeout: 20_000 });
+            await waitForHydration(page);
+
+            const mobileBar = page.getByTestId('builder-shell');
+            await expect(mobileBar.getByRole('button', { name: 'Bagikan', exact: true })).toBeVisible();
+            await expect(mobileBar.getByRole('button', { name: 'Jadikan draf', exact: true })).toBeVisible();
+            await expect(mobileBar.getByRole('button', { name: 'Pratinjau formulir' })).toHaveCount(0);
+            await expect(mobileBar.getByRole('button', { name: 'Simpan', exact: true })).toHaveCount(0);
         } finally {
             cleanupOwnerFixture(owned.identity);
         }

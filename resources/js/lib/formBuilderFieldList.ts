@@ -3,18 +3,12 @@ import { isFormBuilderFieldType } from '@/lib/formBuilderFieldType';
 import { createShortId, createUuid } from '@/lib/uuid';
 
 /**
- * Operasi daftar field form builder yang dipakai bersama oleh entry point demo
- * (`useFormBuilderDemoPage`) dan production (`useFormBuilderWorkspace`).
+ * Operasi daftar field form builder yang dipakai `useFormBuilderWorkspace`.
  *
  * Modul ini murni terhadap framework: state daftar masuk lewat `read`/`commit`,
- * sehingga tidak ada import Vue/DOM dan operasi yang sama bisa diuji tanpa mount
- * komponen. Perbedaan kedua entry point sengaja dibatasi pada adapter:
- * - `createField`: default metadata field baru (demo memakai bentuk string,
- *   production memakai `options`/`metadata` yang dipetakan ke backend).
- * - `finalizeCreatedField`: production menempelkan section aktif ke field baru.
- * - `decorateDuplicate`: demo menambah suffix "(copy)" pada label salinan.
- * Semua mutasi lain (tambah, duplikat, update, hapus, pindah) memakai satu
- * implementasi ini agar perilaku demo dan production tidak menyimpang.
+ * sehingga tidak ada import Vue/DOM dan operasi daftar bisa diuji tanpa mount
+ * komponen. `createField` disuntikkan pemanggil; `finalizeCreatedField` menempelkan
+ * section aktif ke field baru.
  */
 
 /** Bagian field yang dibutuhkan operasi daftar. */
@@ -42,7 +36,6 @@ export interface ICreateFormBuilderFieldListOptions<T extends IFormBuilderListed
     store: IFormBuilderFieldStore<T>;
     createField: (type: TFormBuilderType, label: string) => T;
     finalizeCreatedField?: (field: T) => T;
-    decorateDuplicate?: (copy: T, original: T) => T;
 }
 
 export interface IFormBuilderFieldList<T extends IFormBuilderListedField> {
@@ -144,13 +137,11 @@ export function createFormBuilderFieldList<T extends IFormBuilderListedField>(
         copy.id = createUuid();
         copy.name = createFieldName();
 
-        const decorated = options.decorateDuplicate === undefined ? copy : options.decorateDuplicate(copy, original);
-
         const next = [...list];
-        next.splice(index + 1, 0, decorated);
+        next.splice(index + 1, 0, copy);
         store.commit(next);
 
-        return decorated;
+        return copy;
     }
 
     function updateField(field: T): boolean {

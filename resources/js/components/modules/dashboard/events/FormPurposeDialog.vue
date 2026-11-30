@@ -119,7 +119,7 @@ function primaryAction(): void {
                 <DialogDescription class="text-muted-foreground text-sm">
                     {{
                         step === 1
-                            ? 'Tujuan menentukan aturan yang dipakai form ini. Masih bisa diubah di pengaturan selama bukan D-Kelas.'
+                            ? 'Tujuan menentukan aturan yang dipakai form ini. Masih bisa diubah di pengaturan kapan saja.'
                             : 'Mode menentukan berapa banyak peserta yang bisa diisi dalam satu pengiriman.'
                     }}
                 </DialogDescription>

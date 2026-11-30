@@ -1700,7 +1700,7 @@ class FormRegistrationTest extends TestCase
         $form  = $this->openForm($event);
 
         $this->actingAs($admin)
-            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
             ->assertOk()
             ->assertInertia(
                 fn ($page) => $page
@@ -1724,7 +1724,7 @@ class FormRegistrationTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
             ->assertOk()
             ->assertInertia(
                 fn ($page) => $page
@@ -1764,7 +1764,7 @@ class FormRegistrationTest extends TestCase
         );
 
         $this->actingAs($admin)
-            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
             ->assertOk()
             ->assertInertia(
                 fn ($page) => $page
@@ -1813,7 +1813,7 @@ class FormRegistrationTest extends TestCase
             );
 
         $this->actingAs($admin)
-            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
             ->assertOk()
             ->assertInertia(
                 fn ($page) => $page
@@ -2868,7 +2868,7 @@ class FormRegistrationTest extends TestCase
              );
 
         $this->actingAs($admin)
-             ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+             ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
              ->assertOk()
              ->assertInertia(fn ($page) => $page->has('submissions', 2));
 

@@ -17,7 +17,7 @@ import { ACCEPTED_IMAGE_EXTENSIONS, MAX_UPLOAD_BYTES, validateUploadFile } from 
  */
 const props = withDefaults(
     defineProps<{
-        /** Endpoint `POST {form}/images`; kosong = unggah belum tersedia (mis. demo builder). */
+        /** Endpoint `POST {form}/images`; kosong = unggah belum tersedia (mis. draf belum siap). */
         uploadUrl: string;
         /** URL server gambar yang sudah tersimpan pada field/opsi. */
         previewUrl?: string;
