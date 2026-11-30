@@ -1,5 +1,8 @@
 # Validasi Backend Field Multi Date
 
+## Ringkasan
+Validasi array tanggal unik dan terurut, batas jumlah pilihan, penyimpanan array kosong untuk field opsional, serta export yang terbaca.
+
 ## Perubahan
 
 - Field memakai `input_type = datePicker`, `metadata.builderType = date`, dan `metadata.multiple = true`.

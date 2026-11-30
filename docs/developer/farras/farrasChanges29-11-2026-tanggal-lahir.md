@@ -1,5 +1,8 @@
 # Validasi Backend Field Tanggal Lahir
 
+## Ringkasan
+validasi tanggal lahir, umur minimum/maksimum opsional, penolakan tanggal masa depan, dan perhitungan umur dengan zona Asia/Jakarta.
+
 ## Perubahan
 
 - Mendukung kontrak metadata `metadata.validationPreset = birth_date` dengan `metadata.minAge` dan `metadata.maxAge` opsional.

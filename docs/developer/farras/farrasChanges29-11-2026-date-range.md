@@ -1,5 +1,8 @@
 # Validasi Backend Field Date Range
 
+## Ringkasan
+Simpan dua tanggal berurutan [start, end], tolak rentang parsial atau terbalik, terapkan batas tanggal, dan tampilkan rentang yang terbaca pada export.
+
 ## Perubahan
 
 - Field memakai `input_type = datePicker`, `metadata.builderType = date`, dan `metadata.range = true`; jawaban disimpan sebagai array berisi dua tanggal `Y-m-d` dalam urutan `[start, end]`.

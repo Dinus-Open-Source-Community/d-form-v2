@@ -1,5 +1,8 @@
 # Validasi Backend Field Datetime
 
+## Ringkasan
+Validasi dan penyimpanan tanggal-waktu ISO ber-offset +07:00, termasuk pemeriksaan batas tanggal dan jam.
+
 ## Perubahan
 
 - Field tetap memakai `input_type = datePicker` dan `metadata.builderType = date`, dengan `metadata.withTime = true` sebagai penanda datetime.

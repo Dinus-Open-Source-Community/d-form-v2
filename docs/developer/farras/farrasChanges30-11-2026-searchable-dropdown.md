@@ -1,5 +1,8 @@
 # Validasi Backend Searchable Dropdown
 
+## Ringkasan
+Validasi dan simpan ID opsi dropdown statis, tolak ID tidak dikenal, dan tampilkan label opsi pada export CSV/ZIP. Pencarian serta navigasi keyboard tetap menjadi pekerjaan frontend.
+
 ## Perubahan
 
 - Searchable Dropdown memakai API `type = select`, `metadata.builderType = dropdown`, dan `metadata.searchable = true`; input tetap single-select.

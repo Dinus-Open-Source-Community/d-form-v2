@@ -1,5 +1,8 @@
 # Validasi Backend Currency Rupiah
 
+## Ringkasan
+Validasi nilai rupiah sebagai bilangan bulat non-negatif, simpan jawaban sebagai integer, dan simpan input opsional kosong sebagai null.
+
 ## Perubahan
 
 - Kontrak field tetap `type = input`, `metadata.builderType = number`, dan `metadata.type = number`; `metadata.rules.format = currency` menandai input nominal rupiah.
