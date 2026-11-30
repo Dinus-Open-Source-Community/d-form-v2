@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted } from 'vue';
 import ConfirmationModal from '@/components/core/ConfirmationModal.vue';
 import ProfileConnectionRow from '@/components/modules/profile/ProfileConnectionRow.vue';
 import { PROFILE_PROVIDER_META } from '@/constants/profileConnections';
