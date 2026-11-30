@@ -42,6 +42,16 @@ export function emptyFormRegistrationMetadata(): IFormRegistrationMetadata {
 }
 
 /**
+ * Terapkan aturan tujuan ke metadata: tujuan selain Pendaftaran selalu mode single dan
+ * tidak menyimpan ukuran tim. Satu-satunya tempat aturan ini di klien.
+ */
+export function withFormPurpose(metadata: IFormRegistrationMetadata, purpose: TFormPurpose): IFormRegistrationMetadata {
+    if (purpose === 'registration') return { ...metadata, purpose };
+
+    return { ...metadata, purpose, registration_mode: 'single', max_team_size: null, team_size: null };
+}
+
+/**
  * Baca ukuran tim dari metadata tersimpan. Nilai non-numerik atau whitespace
  * menjadi `null` supaya hasil baca dan payload tulis tetap simetris.
  */

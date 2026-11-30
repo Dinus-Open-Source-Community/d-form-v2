@@ -1,7 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
+import { readEnvironment } from './support/environment';
 import { expect, test } from './support/fixtures';
 
-test.use({ fixtureFormCount: 1, fixtureFieldCount: 1 });
+// Halaman create/wizard mengotorisasi `update` pada event; fixture harus milik admin yang login.
+test.use({ fixtureFormCount: 1, fixtureFieldCount: 1, fixtureOwnerEmail: readEnvironment().adminEmail });
 
 /** Nama accordion palette lama; setelah varian inline dihapus, tombol ini tidak boleh ada. */
 const PALETTE_SETTINGS_NAME = /^pengaturan form$/i;
@@ -13,7 +15,7 @@ function settingsTab(page: Page): Locator {
 
 /** Tombol simpan header tab halaman create (satu-satunya aksi simpan di desktop). */
 function createSaveButton(page: Page): Locator {
-    return page.getByRole('button', { name: 'Save Form' });
+    return page.getByRole('button', { name: 'Simpan & terbitkan' });
 }
 
 /** Tunggu Vue benar-benar mount; SSR sudah merender markup sebelum handler aktif. */
@@ -52,13 +54,30 @@ test.describe('pengaturan form sebagai tab', () => {
         await expect(page.getByRole('button', { name: PALETTE_SETTINGS_NAME })).toHaveCount(0);
 
         // Satu surface settings: panel baru tampil setelah tab aktif.
-        await expect(page.locator('#create-closed-date')).toBeHidden();
+        await expect(page.locator('#builder-closed-date')).toBeHidden();
         await settingsTab(page).click();
-        await expect(page.locator('#create-closed-date')).toBeVisible();
+        await expect(page.locator('#builder-closed-date')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Public', exact: true })).toBeVisible();
 
         // Aksi utama tetap terjangkau dari tab pengaturan.
         await expect(createSaveButton(page)).toBeEnabled();
+    });
+
+    test('halaman edit: tab pengaturan memuat referral dan jadwal pertemuan', async ({
+        page,
+        fixtureEvent,
+        fixtureForm,
+    }) => {
+        await page.goto(`/admin/events/${fixtureEvent.eventId}/forms/${fixtureForm.primary.formId}`, {
+            waitUntil: 'domcontentloaded',
+        });
+        await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
+        await waitForHydration(page);
+
+        await settingsTab(page).click();
+
+        await expect(page.getByRole('heading', { name: 'Kode referral' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Jadwal pertemuan' })).toBeVisible();
     });
 
     test('step formulir wizard: pengaturan juga tab dan navigasi wizard utuh', async ({
@@ -73,10 +92,10 @@ test.describe('pengaturan form sebagai tab', () => {
 
         await expect(settingsTab(page)).toBeVisible();
         await expect(page.getByRole('button', { name: PALETTE_SETTINGS_NAME })).toHaveCount(0);
-        await expect(page.locator('#wizard-closed-date')).toBeHidden();
+        await expect(page.locator('#builder-closed-date')).toBeHidden();
 
         await settingsTab(page).click();
-        await expect(page.locator('#wizard-closed-date')).toBeVisible();
+        await expect(page.locator('#builder-closed-date')).toBeVisible();
 
         // Navigasi wizard tidak berubah: keluar, lewati, pratinjau, dan selesai tetap tersedia.
         await expect(page.getByRole('button', { name: 'Kembali ke event' })).toBeVisible();

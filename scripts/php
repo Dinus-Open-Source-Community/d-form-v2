@@ -1,2 +1,0 @@
-#!/bin/sh
-exec /usr/bin/docker exec -i -w /app d_form_app php "$@"

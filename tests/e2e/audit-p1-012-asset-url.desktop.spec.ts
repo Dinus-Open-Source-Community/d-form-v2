@@ -340,7 +340,7 @@ test.describe('AUDIT-P1-012 normalisasi URL aset', () => {
             }
 
             await page.getByRole('button', { name: 'Pratinjau formulir' }).first().click();
-            const preview = page.getByRole('dialog', { name: 'Form respondent preview' });
+            const preview = page.getByRole('dialog', { name: 'Pratinjau formulir' });
             await expect(preview).toBeVisible();
 
             const previewSources = await preview

@@ -26,7 +26,7 @@ function submit(): void {
             <h1
                 class="font-display text-foreground text-[2rem] leading-tight font-bold tracking-[-0.035em] sm:text-4xl"
             >
-                Selamat datang Kembali
+                Selamat datang kembali
             </h1>
             <p class="text-muted-foreground mt-2.5 text-sm">Masuk untuk mengelola acara, formulir, dan kehadiran.</p>
         </div>

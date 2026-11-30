@@ -37,9 +37,9 @@ test.describe('export jawaban form', () => {
             });
 
             // Tiga aksi form tidak tampil di tab Jawaban.
-            await expect(page.getByRole('button', { name: 'Jadikan draft' })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Jadikan draf' })).toHaveCount(0);
             await expect(page.getByRole('button', { name: 'Pratinjau formulir' })).toHaveCount(0);
-            await expect(page.getByRole('button', { name: 'Save All' })).toHaveCount(0);
+            await expect(page.getByRole('button', { name: 'Simpan' })).toHaveCount(0);
 
             const exportButton = page.getByRole('button', { name: 'Export jawaban' });
             await expect(exportButton).toBeVisible({ timeout: 20_000 });
@@ -102,9 +102,9 @@ test.describe('export jawaban form', () => {
                 waitUntil: 'domcontentloaded',
             });
 
-            await expect(page.getByRole('button', { name: 'Jadikan draft' })).toBeVisible({ timeout: 20_000 });
+            await expect(page.getByRole('button', { name: 'Jadikan draf' })).toBeVisible({ timeout: 20_000 });
             await expect(page.getByRole('button', { name: 'Pratinjau formulir' })).toBeVisible();
-            await expect(page.getByRole('button', { name: 'Save All' })).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Simpan' })).toBeVisible();
             await expect(page.getByRole('button', { name: 'Export jawaban' })).toHaveCount(0);
         } finally {
             cleanupOwnerFixture(identity);

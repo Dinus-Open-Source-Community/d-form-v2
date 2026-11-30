@@ -33,6 +33,34 @@ const EXTENSION_MIME_TYPES: Record<string, string> = {
 type TUploadFieldType = keyof typeof DEFAULT_ALLOWED_MIME_TYPES;
 type TUploadLimitKey = keyof typeof DEFAULT_UPLOAD_LIMITS;
 
+/** Nama field sistem D-Kelas; server menegakkan identitas yang sama. */
+export const DU_COURSE_FIELD_NAME = 'du_course_uid';
+
+/**
+ * Field sistem D-Kelas untuk kanvas builder: opsinya berasal dari katalog DU, wajib
+ * diisi, dan server mengunci tipe serta metadatanya.
+ */
+export function createDuCourseBuilderField(): IBuilderField {
+    return {
+        id: createUuid(),
+        type: 'dropdown',
+        label: 'Kelas',
+        description: '',
+        name: DU_COURSE_FIELD_NAME,
+        placeholder: '',
+        required: true,
+        options: [],
+        metadata: {
+            system: true,
+            locked: true,
+            options_source: 'du_catalog',
+            duplicatable: true,
+            rules: { required: true },
+            sectionId: DEFAULT_FORM_SECTION_ID,
+        },
+    };
+}
+
 /** Clamp upload limits to their field-level bounds; an empty value restores its default. */
 export function normalizeUploadLimit(key: TUploadLimitKey, value: number | string | undefined): number {
     const parsed = value === '' || value === undefined ? DEFAULT_UPLOAD_LIMITS[key] : Number(value);
@@ -436,7 +464,7 @@ export function toBackendField(f: IBuilderField, order: number): IBackendField {
         case 'dropdown': {
             // Field sistem DU: opsi berasal dari cache server, bukan snapshot statis builder.
             // `preservedMeta` sudah membuang `options`; `optionChoices` masih perlu dihapus eksplisit.
-            if (f.name === 'du_course_uid') {
+            if (f.name === DU_COURSE_FIELD_NAME) {
                 const metadata = withMeta(f, {
                     is_multiple: false,
                     rules: { ...req },
@@ -557,7 +585,7 @@ export function fromBackendField(bf: IBackendField): IBuilderField {
     // Harga hanya milik tipe `price`; heading tidak membawa harga meski data lama memilikinya.
     if (bt === 'heading') delete m.price;
     const inStr = typeof rules.in === 'string' ? rules.in : '';
-    const parsedChoices = parseOptionChoices(m.optionChoices, bf.name === 'du_course_uid');
+    const parsedChoices = parseOptionChoices(m.optionChoices, bf.name === DU_COURSE_FIELD_NAME);
     const optsRaw: IFieldOptionEntry[] =
         parsedChoices ??
         (['dropdown', 'checkbox', 'radio'].includes(bt)

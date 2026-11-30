@@ -263,8 +263,6 @@ export function useFormBuilderWorkspace(models: IFormBuilderWorkspaceModels, opt
         return issues;
     });
 
-    const isReadyToSave = computed<boolean>(() => validationIssues.value.length === 0);
-
     function patchBanner(v: IFormBannerState): void {
         Object.assign(models.banner.value, v);
     }
@@ -578,7 +576,6 @@ export function useFormBuilderWorkspace(models: IFormBuilderWorkspaceModels, opt
         goToSection,
         bannerPreviewSrc,
         validationIssues,
-        isReadyToSave,
         patchBanner,
         addField,
         selectField,

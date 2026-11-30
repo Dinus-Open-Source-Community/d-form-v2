@@ -7,7 +7,7 @@ import {
 import { buildFormBannerBuilderField } from '@/components/modules/builder/formBanner';
 import type { IBackendField } from '@/types/form-builder';
 
-/** Field backend sesuai kontrak `formFieldToInertia()`. */
+/** Field backend sesuai kontrak serializer field. */
 function backendField(overrides: Partial<IBackendField> = {}): IBackendField {
     return {
         id: 'f-1',

@@ -9,6 +9,8 @@ export interface IFormBuilderHistoryModels {
     formTitle: Ref<string>;
     formDescription: Ref<string>;
     successContent: Ref<string>;
+    closedAt: Ref<string>;
+    visibleFor: Ref<string[]>;
     banner: Ref<IFormBannerState>;
     formFields: Ref<IBuilderField[]>;
     formMetadata: Ref<IFormRegistrationMetadata>;
@@ -18,6 +20,8 @@ interface IFormBuilderSnapshot {
     formTitle: string;
     formDescription: string;
     successContent: string;
+    closedAt: string;
+    visibleFor: string[];
     banner: IFormBannerState;
     formFields: IBuilderField[];
     formMetadata: IFormRegistrationMetadata;
@@ -31,6 +35,8 @@ function readSnapshot(models: IFormBuilderHistoryModels): IFormBuilderSnapshot {
         formTitle: models.formTitle.value,
         formDescription: models.formDescription.value,
         successContent: models.successContent.value,
+        closedAt: models.closedAt.value,
+        visibleFor: [...models.visibleFor.value],
         banner: { ...toRaw(models.banner.value) },
         formFields: toRaw(models.formFields.value),
         formMetadata: toRaw(models.formMetadata.value),
@@ -45,15 +51,18 @@ function cloneSnapshot(snapshot: IFormBuilderSnapshot): IFormBuilderSnapshot {
 /**
  * Riwayat undo/redo untuk satu halaman builder.
  *
- * Cakupan: header (judul, deskripsi, banner), metadata bagian, dan seluruh field.
- * Setiap perubahan dicatat setelah jeda singkat, lalu undo/redo menulis balik ke model
- * yang sama sehingga autosave berjalan seperti perubahan biasa.
+ * Cakupan: header (judul, deskripsi, tanggal tutup, visibilitas, banner), metadata
+ * bagian, dan seluruh field. Setiap perubahan dicatat setelah jeda singkat, lalu
+ * undo/redo menulis balik ke model yang sama sehingga autosave berjalan seperti
+ * perubahan biasa.
  */
 export function useFormBuilderHistory(models: IFormBuilderHistoryModels): {
     canUndo: ComputedRef<boolean>;
     canRedo: ComputedRef<boolean>;
     undo: () => void;
     redo: () => void;
+    /** Mulai ulang riwayat dari state saat ini (dipakai setelah hidrasi snapshot server). */
+    reset: () => void;
 } {
     const history = ref<IHistoryState<IFormBuilderSnapshot>>(createHistory(cloneSnapshot(readSnapshot(models))));
     const applying = ref(false);
@@ -82,6 +91,8 @@ export function useFormBuilderHistory(models: IFormBuilderHistoryModels): {
         models.formTitle.value = copy.formTitle;
         models.formDescription.value = copy.formDescription;
         models.successContent.value = copy.successContent;
+        models.closedAt.value = copy.closedAt;
+        models.visibleFor.value = copy.visibleFor;
         models.banner.value = copy.banner;
         models.formFields.value = copy.formFields;
         models.formMetadata.value = copy.formMetadata;
@@ -143,10 +154,23 @@ export function useFormBuilderHistory(models: IFormBuilderHistoryModels): {
         if (recordTimer !== null) clearTimeout(recordTimer);
     });
 
+    /**
+     * Mulai ulang riwayat dari state saat ini: hidrasi snapshot server bukan langkah undo,
+     * jadi undo pertama tidak boleh mengosongkan form.
+     */
+    function reset(): void {
+        if (recordTimer !== null) {
+            clearTimeout(recordTimer);
+            recordTimer = null;
+        }
+        history.value = createHistory(cloneSnapshot(readSnapshot(models)));
+    }
+
     return {
         canUndo: computed<boolean>(() => history.value.past.length > 0),
         canRedo: computed<boolean>(() => history.value.future.length > 0),
         undo,
         redo,
+        reset,
     };
 }

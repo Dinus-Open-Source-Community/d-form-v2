@@ -76,7 +76,7 @@ test.describe('header form builder', () => {
 
             await expect(header.getByLabel(/Judul form/)).toBeVisible();
             await expect(header.getByLabel(/Deskripsi singkat/)).toBeVisible();
-            await expect(page.getByTestId('form-title-counter')).toHaveText(/^\d+\/200$/);
+            await expect(page.getByTestId('form-title-counter')).toHaveText(/^\d+\/100$/);
             await expect(page.getByTestId('form-description-counter')).toHaveText(/^\d+\/500$/);
 
             const hint = await page.getByTestId('builder-banner-hint').textContent();
@@ -89,16 +89,16 @@ test.describe('header form builder', () => {
         }
     });
 
-    test('counter judul mengikuti isi dan berhenti di batas 200 karakter', async ({ page }, testInfo) => {
+    test('counter judul mengikuti isi dan berhenti di batas 100 karakter', async ({ page }, testInfo) => {
         const form = createAdminOwnedForm(testInfo);
 
         try {
             await openBuilder(page, form);
 
-            await page.locator('#f-title').fill('x'.repeat(250));
+            await page.locator('#f-title').fill('x'.repeat(150));
 
-            expect((await page.locator('#f-title').inputValue()).length).toBe(200);
-            await expect(page.getByTestId('form-title-counter')).toHaveText('200/200');
+            expect((await page.locator('#f-title').inputValue()).length).toBe(100);
+            await expect(page.getByTestId('form-title-counter')).toHaveText('100/100');
         } finally {
             cleanupOwnerFixture(form.identity);
         }

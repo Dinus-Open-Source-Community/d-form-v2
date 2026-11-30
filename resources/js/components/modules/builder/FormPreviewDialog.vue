@@ -17,18 +17,7 @@ import { formFieldPrice } from '@/lib/formPrice';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SimpleSelect, type SimpleSelectOption } from '@/components/ui/simple-select';
 import type { TFormFieldRules } from '@/types/form';
-
-/** Mirrors canvas builder field shape used by Show/Create with unknown metadata values. */
-export interface IFormPreviewField {
-    id: string;
-    type: string;
-    label: string;
-    description?: string;
-    required?: boolean;
-    placeholder?: string;
-    options?: IFieldOptionEntry[];
-    metadata?: Record<string, unknown>;
-}
+import type { IBuilderField } from '@/types/form-builder';
 
 const props = defineProps<{
     open: boolean;
@@ -36,21 +25,15 @@ const props = defineProps<{
     description?: string;
     formBannerUrl?: string;
     formBannerCaption?: string;
-    fields?: IFormPreviewField[];
+    fields?: IBuilderField[];
 }>();
 
 const emit = defineEmits<{ close: [] }>();
 
 const fieldsSafe = computed(() => props.fields ?? []);
 
-const bannerResolved = computed(() => {
-    const u = (props.formBannerUrl || '').trim();
-    if (!u) return '';
-    if (u.startsWith('data:')) return u;
-    if (/^https?:\/\//i.test(u)) return u;
-    if (u.startsWith('/')) return u;
-    return `/storage/${u.replace(/^\/+/, '')}`;
-});
+/** Satu jalur normalisasi URL banner yang sama dengan kanvas dan form isian. */
+const bannerResolved = computed(() => normalizePublicStorageUrl(props.formBannerUrl ?? ''));
 
 const bannerCaptionTrim = computed(() => (props.formBannerCaption || '').trim());
 
@@ -77,17 +60,17 @@ watch(
     }
 );
 
-function metaString(field: IFormPreviewField, key: string): string {
+function metaString(field: IBuilderField, key: string): string {
     const v = field.metadata?.[key];
     return typeof v === 'string' ? v : '';
 }
 
-function metaNumber(field: IFormPreviewField, key: string, fallback: number): number {
+function metaNumber(field: IBuilderField, key: string, fallback: number): number {
     const v = field.metadata?.[key];
     return typeof v === 'number' && !Number.isNaN(v) ? v : fallback;
 }
 
-function fieldRules(field: IFormPreviewField): TFormFieldRules {
+function fieldRules(field: IBuilderField): TFormFieldRules {
     return readRuleSet(field.metadata ?? {});
 }
 
@@ -102,26 +85,26 @@ function positiveNumber(value: unknown): number | undefined {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-function fieldMaxLength(field: IFormPreviewField): number | undefined {
+function fieldMaxLength(field: IBuilderField): number | undefined {
     if (!['short_text', 'long_text'].includes(field.type)) return undefined;
 
     return positiveNumber(fieldRules(field).max) ?? positiveNumber(field.metadata?.maxLength);
 }
 
-function fieldRuleNumber(field: IFormPreviewField, key: 'min' | 'max'): number | undefined {
+function fieldRuleNumber(field: IBuilderField, key: 'min' | 'max'): number | undefined {
     const value = fieldRules(field)[key];
 
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-function fieldInputType(field: IFormPreviewField): string {
+function fieldInputType(field: IBuilderField): string {
     if (field.type === 'phone') return 'tel';
     if (field.type === 'short_text') return 'text';
 
     return field.type;
 }
 
-function uploadFormats(field: IFormPreviewField): string {
+function uploadFormats(field: IBuilderField): string {
     const allowedMimeTypes = field.metadata?.allowed_mime_types;
     if (Array.isArray(allowedMimeTypes)) {
         const formats = allowedMimeTypes.filter((value): value is string => typeof value === 'string');
@@ -138,7 +121,7 @@ function uploadFormats(field: IFormPreviewField): string {
     return formatDefaultUploadFormats(field.type === 'image_upload' ? 'image_upload' : 'file_upload');
 }
 
-function uploadHint(field: IFormPreviewField): string {
+function uploadHint(field: IBuilderField): string {
     const rules = fieldRules(field);
     const parts = [uploadFormats(field)];
     const maxSizeKb = positiveNumber(rules.max_size);
@@ -167,11 +150,11 @@ function onDialogOpenAutoFocus(event: Event): void {
     previewTitleTarget.value?.focus();
 }
 
-function optionEntries(field: IFormPreviewField): IFieldOptionEntry[] {
+function optionEntries(field: IBuilderField): IFieldOptionEntry[] {
     return field.options ?? [];
 }
 
-function dropdownOptions(field: IFormPreviewField): SimpleSelectOption[] {
+function dropdownOptions(field: IBuilderField): SimpleSelectOption[] {
     return optionEntries(field).map((opt, oi) => ({
         value: String(opt.id || `option-${oi}`),
         label: optionLabel(opt),
@@ -186,7 +169,7 @@ function optKey(opt: IFieldOptionEntry, i: number): string {
     return `${opt.id || i}`;
 }
 
-function ratingStars(field: IFormPreviewField): number[] {
+function ratingStars(field: IBuilderField): number[] {
     const n = Math.min(Math.max(metaNumber(field, 'maxStars', 5), 1), 10);
     return Array.from({ length: n }, (_, i) => i + 1);
 }
@@ -359,7 +342,6 @@ function ratingStars(field: IFormPreviewField): number[] {
                                     :aria-label="field.label"
                                     :aria-required="field.required || undefined"
                                     rows="4"
-
                                     class="bg-muted/20 resize-y text-sm disabled:cursor-default disabled:opacity-100"
                                     tabindex="-1"
                                 />
@@ -415,10 +397,7 @@ function ratingStars(field: IFormPreviewField): number[] {
                                         :key="optKey(opt, oi)"
                                         class="border-border bg-card text-foreground flex cursor-default items-center gap-3 rounded-lg border px-3 py-2.5 text-sm"
                                     >
-                                        <Checkbox
-                                            :id="`pv_${field.id}_${oi}`"
-                                            class="pointer-events-none opacity-80"
-                                        />
+                                        <Checkbox :id="`pv_${field.id}_${oi}`" class="pointer-events-none opacity-80" />
                                         <img
                                             v-if="opt.type === 'image' && optionImageUrl(opt)"
                                             :src="choiceThumb(optionImageUrl(opt))"
