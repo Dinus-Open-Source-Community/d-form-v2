@@ -1,4 +1,4 @@
-import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { ref, type Ref } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { assignUrl } from '@/adapters/browser/navigation';
 import { useToastNotifications } from '@/hooks/useToastNotifications';
@@ -11,7 +11,7 @@ export interface IProfileConnectionActions {
     pendingProvider: Ref<TProfileProvider | null>;
     /** Provider yang menunggu konfirmasi pemutusan; `null` saat dialog tertutup. */
     disconnectTarget: Ref<TProfileProvider | null>;
-    isConfirmOpen: ComputedRef<boolean>;
+    isConfirmOpen: Ref<boolean>;
     /** Mulai alur OAuth; halaman ditinggalkan sehingga tidak ada state tertunda. */
     connect: (provider: TProfileProvider) => void;
     /** Buka konfirmasi pemutusan untuk satu provider. */
@@ -33,8 +33,7 @@ export function useProfileConnections(): IProfileConnectionActions {
     const { handleInertiaFormErrors } = useToastNotifications();
     const pendingProvider = ref<TProfileProvider | null>(null);
     const disconnectTarget = ref<TProfileProvider | null>(null);
-
-    const isConfirmOpen = computed<boolean>(() => disconnectTarget.value !== null);
+    const isConfirmOpen = ref<boolean>(false); // <-- Ubah jadi ref terpisah
 
     function connect(provider: TProfileProvider): void {
         if (pendingProvider.value !== null) return;
@@ -46,6 +45,7 @@ export function useProfileConnections(): IProfileConnectionActions {
         if (pendingProvider.value !== null) return;
 
         disconnectTarget.value = provider;
+        isConfirmOpen.value = true;
     }
 
     function confirmDisconnect(): void {
@@ -53,6 +53,8 @@ export function useProfileConnections(): IProfileConnectionActions {
         if (provider === null || pendingProvider.value !== null) return;
 
         pendingProvider.value = provider;
+        isConfirmOpen.value = false; // Tutup dialog secara eksplisit
+
         router.delete(routes.dashboard.profileConnectionDestroy(provider), {
             preserveScroll: true,
             onSuccess: () => {
@@ -63,16 +65,16 @@ export function useProfileConnections(): IProfileConnectionActions {
             },
             onFinish: () => {
                 pendingProvider.value = null;
+                disconnectTarget.value = null;
             },
         });
     }
 
     function cancelDisconnect(): void {
-        // Target tidak dibersihkan saat request berjalan: dialog juga tertutup
-        // lewat event close setelah konfirmasi diklik.
-        if (pendingProvider.value !== null) return;
+        isConfirmOpen.value = false;
 
-        disconnectTarget.value = null;
+        // Jangan hapus disconnectTarget jika request sedang berjalan atau baru saja dikonfirmasi
+        if (pendingProvider.value !== null) return;
     }
 
     return {
