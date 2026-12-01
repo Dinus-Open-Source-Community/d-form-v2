@@ -204,11 +204,11 @@ function ratingStars(field: IBuilderField): number[] {
                 </DialogClose>
             </header>
 
-            <div class="min-h-0 flex-1 overflow-y-auto">
+            <div class="min-h-0 flex-1 overflow-y-auto bg-muted/40">
                 <div class="mx-auto w-full max-w-2xl px-4 py-6 sm:px-8 sm:py-8">
                     <div
                         v-if="bannerResolved || bannerCaptionTrim"
-                        class="border-border mb-6 overflow-hidden rounded-xl border"
+                        class="border-border bg-card mb-6 overflow-hidden rounded-xl border shadow-xs"
                     >
                         <img
                             v-if="bannerResolved"
@@ -224,7 +224,7 @@ function ratingStars(field: IBuilderField): number[] {
                         </p>
                     </div>
 
-                    <header class="space-y-2">
+                    <header class="border-border bg-card space-y-2 rounded-xl border px-5 py-5 text-center shadow-xs sm:px-8 sm:py-6">
                         <h1
                             class="font-display text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl"
                         >
@@ -235,14 +235,17 @@ function ratingStars(field: IBuilderField): number[] {
                         </p>
                     </header>
 
-                    <div v-if="fieldsSafe.length === 0" class="border-border mt-8 border-y py-10">
+                    <div
+                        v-if="fieldsSafe.length === 0"
+                        class="border-border bg-card mt-6 rounded-xl border px-5 py-8 shadow-xs"
+                    >
                         <p class="text-foreground text-base font-semibold">Belum ada pertanyaan</p>
                         <p class="text-muted-foreground mt-1 max-w-prose text-sm leading-relaxed">
                             Tambahkan field di kanvas builder untuk melihat isi formulir di sini.
                         </p>
                     </div>
 
-                    <div v-else class="divide-border/70 mt-6 divide-y">
+                    <div v-else class="mt-6 flex flex-col gap-4">
                         <template v-for="field in fieldsSafe" :key="field.id">
                             <FormPriceBlock
                                 v-if="field.type === 'price' && formFieldPrice(field.metadata) > 0"
@@ -253,7 +256,10 @@ function ratingStars(field: IBuilderField): number[] {
 
                             <div v-else-if="field.type === 'price'" />
 
-                            <section v-else-if="field.type === 'heading'" class="py-5">
+                            <section
+                                v-else-if="field.type === 'heading'"
+                                class="border-border bg-card rounded-2xl border px-5 py-4 shadow-xs"
+                            >
                                 <h2
                                     class="font-display text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
                                 >
@@ -264,7 +270,10 @@ function ratingStars(field: IBuilderField): number[] {
                                 </p>
                             </section>
 
-                            <section v-else-if="field.type === 'paragraph'" class="py-5">
+                            <section
+                                v-else-if="field.type === 'paragraph'"
+                                class="border-border bg-card rounded-2xl border px-5 py-4 shadow-xs"
+                            >
                                 <FormParagraphContent
                                     :content="metaString(field, 'content')"
                                     :fallback="field.description || field.label"
@@ -273,16 +282,19 @@ function ratingStars(field: IBuilderField): number[] {
 
                             <hr v-else-if="field.type === 'divider'" class="app-divider my-2" />
 
-                            <figure v-else-if="field.type === 'image'" class="py-5">
+                            <figure
+                                v-else-if="field.type === 'image'"
+                                class="border-border bg-card overflow-hidden rounded-2xl border shadow-xs"
+                            >
                                 <img
                                     v-if="choiceThumb(metaString(field, 'imageUrl'))"
                                     :src="choiceThumb(metaString(field, 'imageUrl'))"
                                     :alt="metaString(field, 'alt') || metaString(field, 'caption') || field.label"
-                                    class="border-border w-full rounded-lg border object-cover"
+                                    class="w-full object-cover"
                                 />
                                 <figcaption
                                     v-if="field.label || field.description || metaString(field, 'caption').trim()"
-                                    class="space-y-1 pt-2"
+                                    class="space-y-1 px-5 py-4"
                                 >
                                     <p v-if="field.label" class="text-foreground text-sm font-medium">
                                         {{ field.label }}
@@ -299,7 +311,10 @@ function ratingStars(field: IBuilderField): number[] {
                                 </figcaption>
                             </figure>
 
-                            <section v-else class="space-y-2.5 py-5">
+                            <section
+                                v-else
+                                class="border-border bg-card space-y-2.5 rounded-2xl border p-4 shadow-xs sm:p-5"
+                            >
                                 <div class="space-y-1">
                                     <h2
                                         class="text-foreground flex items-start gap-1 text-sm font-semibold sm:text-base"
