@@ -10,6 +10,7 @@ export function createFormBuilderField(type: TFormBuilderType, label: string): I
         checkbox: { options: [{ id: createUuid(), type: 'text', label: 'Choice A' }] },
         radio: { options: [{ id: createUuid(), type: 'text', label: 'Radio 1' }] },
         rating: { metadata: { maxStars: 5 } },
+        date: { metadata: { withTime: true } },
         heading: { metadata: { content: 'Section Heading' } },
         price: { metadata: { price: 0 } },
         image: { metadata: { imageUrl: '', caption: '', alt: '' } },

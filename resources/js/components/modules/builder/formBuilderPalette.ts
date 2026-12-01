@@ -11,7 +11,6 @@ import {
     ImagePlus,
     Upload,
     Calendar,
-    Clock,
     Star,
     Heading as HeadingIcon,
     Banknote,
@@ -69,10 +68,7 @@ const SOURCE: IFormBuilderPaletteCategory[] = [
         name: 'Date & Time',
         icon: Calendar,
         isOpen: false,
-        fields: [
-            { type: 'date', label: 'Date', icon: Calendar, description: 'Date picker' },
-            { type: 'time', label: 'Time', icon: Clock, description: 'Time picker' },
-        ],
+        fields: [{ type: 'date', label: 'Date & Time', icon: Calendar, description: 'Choose a date and time' }],
     },
     {
         name: 'Content',

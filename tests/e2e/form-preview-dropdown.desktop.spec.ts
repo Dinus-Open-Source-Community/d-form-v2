@@ -62,6 +62,21 @@ async function addDropdownField(page: Page): Promise<Locator> {
     return field;
 }
 
+async function addDateTimeField(page: Page): Promise<Locator> {
+    await page.getByPlaceholder('Cari komponen…').fill('Date & Time');
+
+    const paletteField = page
+        .locator('aside[aria-label="Component palette"] [draggable="true"]')
+        .filter({ hasText: 'Date & Time' });
+    await expect(paletteField).toHaveCount(1);
+    await paletteField.dragTo(page.getByTestId('form-builder-canvas'), { targetPosition: { x: 140, y: 120 } });
+
+    const field = page.locator('.fb-field-row').last();
+    await expect(field).toBeVisible();
+
+    return field;
+}
+
 test.describe('form preview dropdown', () => {
     test('memungkinkan memilih opsi di pratinjau tanpa menyimpan jawaban', async ({ page }, testInfo) => {
         const form = createAdminOwnedForm(testInfo);
@@ -90,6 +105,32 @@ test.describe('form preview dropdown', () => {
             await dropdown.click();
             await page.keyboard.press('Escape');
             await expect(preview).toBeHidden();
+        } finally {
+            cleanupOwnerFixture(form.identity);
+        }
+    });
+
+    test('menampilkan tanggal dan jam sebagai satu kontrol pada pratinjau', async ({ page }, testInfo) => {
+        const form = createAdminOwnedForm(testInfo);
+
+        try {
+            await openBuilder(page, form);
+            await addDateTimeField(page);
+            await page.getByRole('button', { name: 'Pratinjau formulir' }).filter({ visible: true }).first().click();
+
+            const preview = page.getByRole('dialog', { name: 'Pratinjau formulir' });
+            const dateTime = preview.getByRole('button', { name: 'Date & Time' });
+
+            await expect(dateTime).toBeVisible();
+            await dateTime.click();
+
+            const dateCell = preview.locator('[data-reka-calendar-cell-trigger]:not([disabled])').first();
+            await expect(dateCell).toBeVisible();
+            await dateCell.click();
+            await preview.getByLabel('Jam').fill('23:59');
+
+            await expect(dateTime).toContainText(', 23.59');
+            await expect(preview.getByRole('textbox', { name: 'Date & Time' })).toHaveCount(0);
         } finally {
             cleanupOwnerFixture(form.identity);
         }

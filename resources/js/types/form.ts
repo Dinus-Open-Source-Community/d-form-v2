@@ -133,6 +133,8 @@ export type TFormFieldRuleSet = {
     max_size: string | number;
     min: number;
     max: number;
+    min_date: string;
+    max_date: string;
 };
 
 /** Rules bag nested under `metadata.rules`; known keys stay typed, legacy keys remain readable. */
@@ -161,6 +163,8 @@ export interface IFormFieldMetadata {
     allowed_mime_types?: string[];
     formBanner?: boolean;
     is_multiple?: boolean;
+    /** Includes a time input when a date field is rendered. */
+    withTime?: boolean;
     maxStars?: number;
     maxLength?: number;
     /** Harga per submission dalam rupiah; 0 atau absen berarti field biasa. */

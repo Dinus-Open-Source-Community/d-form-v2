@@ -10,6 +10,7 @@ import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
+import FormDateTimePicker from '@/components/core/FormDateTimePicker.vue';
 import { Textarea } from '@/components/ui/textarea';
 import FormParagraphContent from '@/components/core/FormParagraphContent.vue';
 import FormPriceBlock from '@/components/core/FormPriceBlock.vue';
@@ -44,12 +45,14 @@ const hasFormDescription = computed(() => Boolean((props.description || '').trim
 // Local non-persisted state so stars / radii feel interactive (preview only)
 const ratingSelection = ref<Record<string, number>>({});
 const dropdownSelection = ref<Record<string, string>>({});
+const dateTimeSelection = ref<Record<string, string>>({});
 const previewTitleTarget = ref<HTMLElement | null>(null);
 
 watch(
     () => props.open,
     (open) => {
         if (!open) return;
+        dateTimeSelection.value = {};
         const next: Record<string, number> = { ...ratingSelection.value };
         for (const f of fieldsSafe.value) {
             if (f.type === 'rating' && next[f.id] === undefined) {
@@ -95,6 +98,12 @@ function fieldRuleNumber(field: IBuilderField, key: 'min' | 'max'): number | und
     const value = fieldRules(field)[key];
 
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function fieldDateTimeBound(field: IBuilderField, key: 'min_date' | 'max_date'): string | undefined {
+    const value = fieldRules(field)[key];
+
+    return typeof value === 'string' ? value : undefined;
 }
 
 function fieldInputType(field: IBuilderField): string {
@@ -204,7 +213,7 @@ function ratingStars(field: IBuilderField): number[] {
                 </DialogClose>
             </header>
 
-            <div class="min-h-0 flex-1 overflow-y-auto bg-muted/40">
+            <div class="bg-muted/40 min-h-0 flex-1 overflow-y-auto">
                 <div class="mx-auto w-full max-w-2xl px-4 py-6 sm:px-8 sm:py-8">
                     <div
                         v-if="bannerResolved || bannerCaptionTrim"
@@ -224,7 +233,9 @@ function ratingStars(field: IBuilderField): number[] {
                         </p>
                     </div>
 
-                    <header class="border-border bg-card space-y-2 rounded-xl border px-5 py-5 text-center shadow-xs sm:px-8 sm:py-6">
+                    <header
+                        class="border-border bg-card space-y-2 rounded-xl border px-5 py-5 text-center shadow-xs sm:px-8 sm:py-6"
+                    >
                         <h1
                             class="font-display text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl"
                         >
@@ -422,6 +433,20 @@ function ratingStars(field: IBuilderField): number[] {
                                         <span>{{ optionLabel(opt) }}</span>
                                     </label>
                                 </div>
+
+                                <FormDateTimePicker
+                                    v-else-if="
+                                        field.type === 'date' && readMetaBoolean(field.metadata ?? {}, 'withTime')
+                                    "
+                                    :id="`preview-field-${field.id}`"
+                                    :label="field.label"
+                                    :model-value="dateTimeSelection[field.id] ?? ''"
+                                    :placeholder="field.placeholder?.trim() || 'Pilih tanggal dan jam'"
+                                    :min-date-time="fieldDateTimeBound(field, 'min_date')"
+                                    :max-date-time="fieldDateTimeBound(field, 'max_date')"
+                                    :required="field.required"
+                                    @update:model-value="dateTimeSelection[field.id] = $event"
+                                />
 
                                 <DatePicker
                                     v-else-if="field.type === 'date'"

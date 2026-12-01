@@ -3,6 +3,13 @@ import { computed, ref, watch } from 'vue';
 import type { IBuilderField, IFieldOptionEntry } from '@/types/form-builder';
 import type { TFormPurpose } from '@/types/form';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
+import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
+import {
+    convertFormDateBound,
+    formDateTimeInputValue,
+    serializeFormDateTimeInput,
+    type TFormDateTimeBoundEdge,
+} from '@/lib/formDateTime';
 import { createUuid } from '@/lib/uuid';
 import {
     DEFAULT_ALLOWED_MIME_TYPES,
@@ -63,6 +70,9 @@ const config = computed(() => resolveFieldTypeMeta(props.field.type));
 const isLockedSystemField = computed(
     () => props.field.name === 'du_course_uid' && props.field.metadata?.locked === true
 );
+const withTime = computed(() => readMetaBoolean(props.field.metadata ?? {}, 'withTime'));
+
+type TDateTimeRuleKey = 'min_date' | 'max_date';
 
 /** Integrasi redeem DU hanya untuk field pilihan kustom, bukan field sistem DU. */
 const duFieldEligible = computed<boolean>(
@@ -206,6 +216,45 @@ function updateMeta(key: string, value: unknown) {
     const meta = { ...(props.field.metadata || {}) };
     meta[key] = value;
     emit('update:field', { ...props.field, metadata: meta });
+}
+
+function setDateTimeMode(enabled: boolean): void {
+    const metadata: IBuilderField['metadata'] = { ...(props.field.metadata || {}), withTime: enabled };
+    const rules = { ...readRuleSet(props.field.metadata ?? {}) };
+    const boundEdges: Array<[TDateTimeRuleKey, TFormDateTimeBoundEdge]> = [
+        ['min_date', 'min'],
+        ['max_date', 'max'],
+    ];
+
+    for (const [key, edge] of boundEdges) {
+        const value = rules[key];
+        if (typeof value === 'string' && value !== '') {
+            rules[key] = convertFormDateBound(value, enabled, edge);
+        }
+    }
+
+    metadata.rules = rules;
+    emit('update:field', { ...props.field, metadata });
+}
+
+function dateTimeBoundValue(key: TDateTimeRuleKey): string {
+    const value = readRuleSet(props.field.metadata ?? {})[key];
+
+    return typeof value === 'string' ? formDateTimeInputValue(value) : '';
+}
+
+function updateDateTimeBound(key: TDateTimeRuleKey, value: string | number): void {
+    const serialized = serializeFormDateTimeInput(String(value));
+    if (serialized === null) return;
+
+    const rules = { ...readRuleSet(props.field.metadata ?? {}) };
+    if (serialized === '') {
+        delete rules[key];
+    } else {
+        rules[key] = serialized;
+    }
+
+    updateMeta('rules', rules);
 }
 
 // --- option list helpers (for checkbox / radio / dropdown) ---
@@ -913,6 +962,48 @@ function readUploadLimit(value: unknown): number | string | undefined {
                     aria-label="Format isian"
                     @update:model-value="setFormat"
                 />
+            </div>
+        </div>
+
+        <div v-if="field.type === 'date'" class="border-border/60 bg-muted/20 space-y-3 rounded-xl border px-4 py-3">
+            <div class="flex items-center justify-between gap-4">
+                <div>
+                    <Label for="field-editor-with-time" class="text-sm font-medium">Sertakan jam</Label>
+                    <p class="text-muted-foreground text-xs">Tanggal dan jam disimpan sebagai waktu WIB.</p>
+                </div>
+                <Switch
+                    id="field-editor-with-time"
+                    :model-value="withTime"
+                    @update:model-value="(value) => setDateTimeMode(Boolean(value))"
+                />
+            </div>
+
+            <div v-if="withTime" class="grid gap-3">
+                <div class="flex flex-col gap-1.5">
+                    <Label for="field-editor-min-date" class="text-xs font-medium">Tanggal dan jam minimum</Label>
+                    <Input
+                        id="field-editor-min-date"
+                        type="datetime-local"
+                        :model-value="dateTimeBoundValue('min_date')"
+                        :max="dateTimeBoundValue('max_date') || undefined"
+                        class="h-10 text-xs"
+                        @update:model-value="(value) => updateDateTimeBound('min_date', value)"
+                    />
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <Label for="field-editor-max-date" class="text-xs font-medium">Tanggal dan jam maksimum</Label>
+                    <Input
+                        id="field-editor-max-date"
+                        type="datetime-local"
+                        :model-value="dateTimeBoundValue('max_date')"
+                        :min="dateTimeBoundValue('min_date') || undefined"
+                        class="h-10 text-xs"
+                        @update:model-value="(value) => updateDateTimeBound('max_date', value)"
+                    />
+                </div>
+                <p class="text-muted-foreground text-xs">
+                    Batas berlaku inklusif dan membandingkan tanggal beserta jam.
+                </p>
             </div>
         </div>
 

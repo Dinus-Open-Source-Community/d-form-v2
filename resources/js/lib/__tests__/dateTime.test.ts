@@ -13,6 +13,12 @@ describe('formatDateTime', () => {
         expect(formatDateTime({ value: '2026-12-31T00:00:00+07:00', variant: 'date-medium' })).toBe('31 Des 2026');
     });
 
+    it('mempertahankan tanggal dan jam 23.59 WIB pada hari kalender yang sama', () => {
+        expect(formatDateTime({ value: '2026-12-31T23:59:00+07:00', variant: 'date-time' })).toBe(
+            'Dec 31, 2026, 11:59 PM'
+        );
+    });
+
     it('mempertahankan tanggal kalender untuk nilai tanpa waktu', () => {
         expect(formatDateTime({ value: '2026-12-31', variant: 'date-long' })).toBe('31 Desember 2026');
     });

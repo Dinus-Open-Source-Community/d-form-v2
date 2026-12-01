@@ -7,7 +7,8 @@ import { extractFormAnswerFileUrl } from '@/lib/formAnswerFileUrl';
 import { Button } from '@/components/ui/button';
 import FileTypeTile from '@/components/core/FileTypeTile.vue';
 import { getFormFieldOptionRows, formFieldApiType, formFieldBuilderType } from '@/lib/formFieldOptions';
-import { readFieldMetadata } from '@/lib/formFieldMetadata';
+import { readFieldMetadata, readMetaBoolean } from '@/lib/formFieldMetadata';
+import { formatDateTime } from '@/lib/dateTime';
 import { cn } from '@/lib/utils';
 import { Download, ExternalLink, Image as ImageIcon, X } from 'lucide-vue-next';
 
@@ -174,6 +175,14 @@ watch(answerFileValues, () => {
 const publicFileUrl = computed((): string | null => fileItems.value[0]?.url ?? null);
 const firstFileUrl = computed((): string => publicFileUrl.value ?? '');
 const storedFileLabel = computed(() => fileItems.value[0]?.fileName ?? 'berkas');
+const dateTimeAnswer = computed((): string | null => {
+    if (!props.field) return null;
+    if (formFieldApiType(props.field) !== 'datePicker' && formFieldBuilderType(props.field) !== 'date') return null;
+    if (!readMetaBoolean(readFieldMetadata(props.field), 'withTime')) return null;
+    if (typeof props.value !== 'string' || props.value.trim() === '') return '—';
+
+    return formatDateTime({ value: props.value, variant: 'date-time' }) || '—';
+});
 
 const treatsAsFile = computed((): boolean => {
     if (!props.field) {
@@ -584,6 +593,13 @@ const attachmentKindLabel = computed((): string => {
                 <span class="text-foreground text-sm leading-snug font-medium">{{ row.label }}</span>
             </li>
         </ul>
+
+        <p
+            v-else-if="dateTimeAnswer !== null"
+            class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
+        >
+            {{ dateTimeAnswer }}
+        </p>
 
         <p v-else class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap">
             {{ plainText() }}

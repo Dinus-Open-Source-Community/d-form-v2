@@ -267,6 +267,17 @@ function withMeta(f: IBuilderField, specific: Record<string, unknown>): Record<s
     return { ...preservedMeta(f), ...specific };
 }
 
+function dateFieldRules(field: IBuilderField): Record<string, unknown> {
+    const rules = { ...readRuleSet(field.metadata) };
+    if (field.required) {
+        rules.required = true;
+    } else {
+        delete rules.required;
+    }
+
+    return rules;
+}
+
 /** Batas panjang teks untuk short/long — disimpan sebagai rules.min (0) + rules.max di API. */
 function mergeTextRules(req: Record<string, unknown>, f: IBuilderField): Record<string, unknown> {
     const merged = { ...req };
@@ -524,7 +535,11 @@ export function toBackendField(f: IBuilderField, order: number): IBackendField {
         }
 
         case 'date':
-            return { ...base, type: 'datePicker', metadata: withMeta(f, { rules: req, builderType: 'date' }) };
+            return {
+                ...base,
+                type: 'datePicker',
+                metadata: withMeta(f, { rules: dateFieldRules(f), builderType: 'date' }),
+            };
         case 'image_upload':
             return {
                 ...base,

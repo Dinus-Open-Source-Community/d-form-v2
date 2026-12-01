@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, type UnwrapNestedRefs } from 'vue';
 import { CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
+import FormDateTimePicker from '@/components/core/FormDateTimePicker.vue';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { StyledSelect } from '@/components/ui/styled-select';
@@ -19,7 +20,7 @@ import {
     type TFieldInputSubtype,
 } from '@/lib/fieldInputPatterns';
 import { formFillSlotUi } from '@/lib/formFillSlotUi';
-import { readMetaBoolean } from '@/lib/formFieldMetadata';
+import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
 import { DEFAULT_MULTIPLE_UPLOAD_MAX_FILES, DEFAULT_MULTIPLE_UPLOAD_MAX_TOTAL_SIZE_KB } from '@/lib/uploadValidation';
 import type { TFormFillPageContext } from '@/hooks/useFormFillPage';
 import type { IFormFieldParticipationSlot, TFormFillSlotVariant } from '@/types/form';
@@ -65,6 +66,18 @@ const isFileField = computed(() =>
 const isDuClassField = computed<boolean>(
     () => props.field.name === 'du_course_uid' || props.ctx.metadata(props.field).options_source === 'du_catalog'
 );
+
+const isDateTimeField = computed(
+    () =>
+        (props.ctx.builderType(props.field) === 'date' || props.field.type === 'datePicker') &&
+        readMetaBoolean(props.ctx.metadata(props.field), 'withTime')
+);
+
+function dateTimeRule(key: 'min_date' | 'max_date'): string | undefined {
+    const value = readRuleSet(props.ctx.metadata(props.field))[key];
+
+    return typeof value === 'string' ? value : undefined;
+}
 
 /** Berkas yang menunggu submit; nilai awal field file selalu `null`. */
 const selectedFile = computed<File | null>(() => {
@@ -434,6 +447,18 @@ async function pickFiles(files: File[]): Promise<void> {
             v-else-if="ctx.builderType(field) === 'time'"
             :model-value="textAnswer(storageKey)"
             @update:model-value="setTextAnswer(storageKey, $event)"
+        />
+
+        <FormDateTimePicker
+            v-else-if="isDateTimeField"
+            :id="storageKey"
+            :label="field.label"
+            :model-value="textAnswer(storageKey)"
+            :min-date-time="dateTimeRule('min_date')"
+            :max-date-time="dateTimeRule('max_date')"
+            :required="ctx.isRequired(field)"
+            :aria-invalid="Boolean(ctx.fieldError(storageKey))"
+            @update:model-value="ctx.setAnswer(storageKey, $event)"
         />
 
         <DatePicker

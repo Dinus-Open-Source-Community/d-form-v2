@@ -358,6 +358,33 @@ describe('fromBackendField — metadata Inertia', () => {
     });
 });
 
+describe('date-time field metadata', () => {
+    it('keeps withTime and date-time bounds through a builder save/reload', () => {
+        const metadata = {
+            withTime: true,
+            rules: {
+                min_date: '2026-11-29T19:00:00+07:00',
+                max_date: '2026-11-29T20:00:00+07:00',
+            },
+        };
+        const field = builderField({ type: 'date', metadata });
+        const [backendField] = toBackendFields([field]);
+
+        if (backendField === undefined) throw new Error('field backend date-time tidak ditemukan');
+
+        expect(backendField?.type).toBe('datePicker');
+        expect(backendField?.metadata).toMatchObject({
+            builderType: 'date',
+            withTime: true,
+            rules: metadata.rules,
+        });
+        expect(fromBackendField(backendField)).toMatchObject({
+            type: 'date',
+            metadata,
+        });
+    });
+});
+
 describe('toBackendFields — heading content', () => {
     it('falls back to the section heading when content is cleared or whitespace', () => {
         const canvas = [

@@ -5,6 +5,7 @@ import { FIELD_TONE_CHIP_CLASS, resolveFieldTypeMeta } from '@/components/module
 import FormParagraphContent from '@/components/core/FormParagraphContent.vue';
 import FormPriceBlock from '@/components/core/FormPriceBlock.vue';
 import { formFieldPrice } from '@/lib/formPrice';
+import { readMetaBoolean } from '@/lib/formFieldMetadata';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
 import {
     FIELD_INPUT_PATTERNS,
@@ -36,6 +37,7 @@ const emit = defineEmits<{
 }>();
 
 const config = computed(() => resolveFieldTypeMeta(props.field.type));
+const isDateTimeField = computed(() => readMetaBoolean(props.field.metadata ?? {}, 'withTime'));
 
 /** Field sistem terkunci tidak boleh digandakan atau dihapus dari kanvas. */
 const isLockedField = computed((): boolean => props.field.metadata?.locked === true);
@@ -365,7 +367,8 @@ function builderImageAlt(f: IBuilderField): string {
 
                     <div v-else-if="field.type === 'date'" class="bg-muted/50 rounded-lg px-3.5 py-2.5">
                         <span class="text-muted-foreground text-sm">{{
-                            String(field.placeholder ?? '').trim() || 'Pilih tanggal'
+                            String(field.placeholder ?? '').trim() ||
+                            (isDateTimeField ? 'Pilih tanggal dan jam' : 'Pilih tanggal')
                         }}</span>
                     </div>
 
