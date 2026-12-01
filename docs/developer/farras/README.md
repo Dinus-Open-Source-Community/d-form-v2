@@ -1,5 +1,6 @@
 # Dokumentasi perubahan — Farras
 
+- [farrasChanges01-12-2026-matrix.md](./farrasChanges01-12-2026-matrix.md) | Backend Matrix: validasi metadata dan jawaban, penyimpanan sesuai urutan baris, serta export CSV satu kolom per baris tanpa migration.
 - [farrasChanges01-12-2026-scale.md](./farrasChanges01-12-2026-scale.md) | Backend Scale: validasi rentang integer maksimal 10 titik, penyimpanan angka, dan label pada export.
 - [farrasChanges01-12-2026-consent.md](./farrasChanges01-12-2026-consent.md) | Backend Consent: validasi metadata kebijakan, bukti persetujuan dari server, serta pencatatan mandiri untuk peserta team dan bundle.
 - [farrasChanges30-11-2026-backend-field-type-registry.md](./farrasChanges30-11-2026-backend-field-type-registry.md) | Registry backend `builderType`, validasi builder type terdaftar, helper metadata bersama, serta parity dengan fixture kontrak.

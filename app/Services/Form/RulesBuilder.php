@@ -4,6 +4,7 @@ namespace App\Services\Form;
 
 use App\Models\FormField;
 use App\Rules\FormDateRange;
+use App\Rules\MatrixAnswer;
 use App\Rules\FormMultiDate;
 use App\Rules\JakartaDateTime;
 use App\Rules\SafeUploadFile;
@@ -110,7 +111,15 @@ class RulesBuilder
             // older forms only have metadata.options.
             $choices = self::resolveChoices($metadata, $ruleSet);
 
-            if ($field->input_type === 'checkbox' && $builderType === 'consent') {
+            if ($field->input_type === 'checkbox' && $builderType === 'matrix') {
+                $ruleSet['matrix'] = true;
+                $ruleSet['matrix_rows'] = $metadata['rows'] ?? [];
+                $ruleSet['matrix_columns'] = $metadata['columns'] ?? [];
+                $ruleSet['matrix_required_per_row'] = filter_var(
+                    $metadata['requiredPerRow'] ?? false,
+                    FILTER_VALIDATE_BOOLEAN,
+                );
+            } elseif ($field->input_type === 'checkbox' && $builderType === 'consent') {
                 $ruleSet['consent'] = true;
             } elseif ($field->input_type === 'checkbox') {
                 $ruleSet['is_checkbox'] = true;
@@ -231,8 +240,25 @@ class RulesBuilder
             $isCheckbox   = !empty($rules['is_checkbox']);
             $isConsent    = !empty($rules['consent']);
             $isScale      = !empty($rules['is_scale']);
+            $isMatrix     = !empty($rules['matrix']);
             $isMultiple   = !empty($rules['is_multiple']);
             $isMultipleFile = !empty($rules['is_multiple_file']);
+
+            if ($isMatrix) {
+                $matrixRules = [];
+                if ($isRequired || filter_var($rules['matrix_required_per_row'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    $matrixRules[] = 'required';
+                }
+
+                $matrixRules[] = new MatrixAnswer(
+                    self::matrixChoiceIds($rules['matrix_rows'] ?? null),
+                    self::matrixChoiceIds($rules['matrix_columns'] ?? null),
+                    filter_var($rules['matrix_required_per_row'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                    $isRequired,
+                );
+                $laravelRules[$fieldName] = $matrixRules;
+                continue;
+            }
 
             if ($isConsent) {
                 $laravelRules[$fieldName] = $isRequired
@@ -652,6 +678,27 @@ class RulesBuilder
         }
 
         return $optionIds;
+    }
+
+    /**
+     * Extract stable IDs from matrix row or column definitions.
+     *
+     * @return list<string>
+     */
+    private static function matrixChoiceIds(mixed $choices): array
+    {
+        if (! is_array($choices) || ! array_is_list($choices)) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($choices as $choice) {
+            if (is_array($choice) && is_string($choice['id'] ?? null) && trim($choice['id']) !== '') {
+                $ids[] = $choice['id'];
+            }
+        }
+
+        return $ids;
     }
 
     /**

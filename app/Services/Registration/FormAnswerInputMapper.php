@@ -170,6 +170,10 @@ final class FormAnswerInputMapper
             return (int) Arr::get($validated, $inputName);
         }
 
+        if ($this->isMatrixField($field)) {
+            return $this->matrixAnswer(Arr::get($validated, $inputName), $field);
+        }
+
         if ($field->input_type === 'checkbox') {
             return Arr::get($validated, $inputName, []);
         }
@@ -201,6 +205,47 @@ final class FormAnswerInputMapper
     {
         return $field->input_type === 'input'
             && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'scale';
+    }
+
+    private function isMatrixField(FormField $field): bool
+    {
+        return $field->input_type === 'checkbox'
+            && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'matrix';
+    }
+
+    /**
+     * Reorder the submitted row map to match the row order stored in metadata.
+     *
+     * @return array<string, string>
+     */
+    private function matrixAnswer(mixed $value, FormField $field): array
+    {
+        if (! is_array($value)) {
+            return [];
+        }
+
+        $metadata = $field->metadata instanceof Collection
+            ? $field->metadata->all()
+            : (is_array($field->metadata) ? $field->metadata : []);
+        $rows = $metadata['rows'] ?? null;
+        if (! is_array($rows) || ! array_is_list($rows)) {
+            return [];
+        }
+
+        $orderedAnswers = [];
+        foreach ($rows as $row) {
+            if (! is_array($row) || ! is_string($row['id'] ?? null)) {
+                continue;
+            }
+
+            $rowId = $row['id'];
+            $columnId = $value[$rowId] ?? null;
+            if (is_string($columnId)) {
+                $orderedAnswers[$rowId] = $columnId;
+            }
+        }
+
+        return $orderedAnswers;
     }
 
     /**

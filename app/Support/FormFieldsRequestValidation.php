@@ -150,6 +150,15 @@ final class FormFieldsRequestValidation
             'fields.*.metadata.minLabel' => 'nullable|string|max:100',
             'fields.*.metadata.maxLabel' => 'nullable|string|max:100',
             'fields.*.metadata.middleLabel' => 'nullable|string|max:100',
+            'fields.*.metadata.rows' => 'nullable|array',
+            'fields.*.metadata.rows.*' => 'array',
+            'fields.*.metadata.rows.*.id' => 'required|string|max:100',
+            'fields.*.metadata.rows.*.label' => 'required|string|max:255',
+            'fields.*.metadata.columns' => 'nullable|array',
+            'fields.*.metadata.columns.*' => 'array',
+            'fields.*.metadata.columns.*.id' => 'required|string|max:100',
+            'fields.*.metadata.columns.*.label' => 'required|string|max:255',
+            'fields.*.metadata.requiredPerRow' => 'nullable|boolean',
             // Integrasi redeem DU pada field kelas: flag, peta opsi→course, dan
             // subset course sistem memakai metadata, bukan kolom baru.
             'fields.*.metadata.du_redeem_enabled' => 'nullable|boolean',
@@ -424,6 +433,59 @@ final class FormFieldsRequestValidation
                         }
                     }
 
+                    if ($builderType === 'matrix') {
+                        if (($field['type'] ?? null) !== 'checkbox') {
+                            $validator->errors()->add(
+                                "fields.{$index}.type",
+                                'Matrix fields must use the checkbox API type.'
+                            );
+                        }
+
+                        foreach (['rows', 'columns'] as $choiceGroup) {
+                            $choices = $metadata[$choiceGroup] ?? null;
+                            $groupPath = "fields.{$index}.metadata.{$choiceGroup}";
+
+                            if (! is_array($choices) || ! array_is_list($choices) || $choices === []) {
+                                $validator->errors()->add(
+                                    $groupPath,
+                                    'Matrix fields must define a non-empty list of rows and columns.'
+                                );
+
+                                continue;
+                            }
+
+                            $seenIds = [];
+                            foreach ($choices as $choiceIndex => $choice) {
+                                if (! is_array($choice)) {
+                                    continue;
+                                }
+
+                                $id = $choice['id'] ?? null;
+                                $label = $choice['label'] ?? null;
+                                if (! is_string($id) || trim($id) === '') {
+                                    $validator->errors()->add(
+                                        "{$groupPath}.{$choiceIndex}.id",
+                                        'Matrix row and column IDs must not be empty.'
+                                    );
+                                } elseif (isset($seenIds[trim($id)])) {
+                                    $validator->errors()->add(
+                                        $groupPath,
+                                        'Matrix row and column IDs must be unique within their group.'
+                                    );
+                                } else {
+                                    $seenIds[trim($id)] = true;
+                                }
+
+                                if (! is_string($label) || trim($label) === '') {
+                                    $validator->errors()->add(
+                                        "{$groupPath}.{$choiceIndex}.label",
+                                        'Matrix row and column labels must not be empty.'
+                                    );
+                                }
+                            }
+                        }
+                    }
+
                     $fieldRules = $metadata['rules'] ?? null;
                     $fieldFormat = is_array($fieldRules) ? ($fieldRules['format'] ?? null) : null;
                     if (
@@ -693,6 +755,9 @@ final class FormFieldsRequestValidation
                         continue;
                     }
                     if (FormFieldTypeMapping::builderTypeFromMetadata($meta) === 'consent') {
+                        continue;
+                    }
+                    if (FormFieldTypeMapping::builderTypeFromMetadata($meta) === 'matrix') {
                         continue;
                     }
                     $rules = $meta['rules'] ?? [];

@@ -44,6 +44,7 @@ final class FormFieldTypeMapping
         'yes_no' => 'input',
         'consent' => 'checkbox',
         'scale' => 'input',
+        'matrix' => 'checkbox',
     ];
 
     /** @var list<string> */

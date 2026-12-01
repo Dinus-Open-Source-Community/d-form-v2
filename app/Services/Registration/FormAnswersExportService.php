@@ -28,7 +28,7 @@ final class FormAnswersExportService
     /**
      * Kolom jawaban yang benar-benar menyimpan data, urut sesuai form.
      *
-     * @return list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>
+     * @return list<array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}>
      */
     public function fields(Form $form): array
     {
@@ -36,12 +36,7 @@ final class FormAnswersExportService
             ->orderBy('order')
             ->get(['name', 'label', 'input_type', 'metadata'])
             ->filter(fn (FormField $field): bool => ! $this->isDisplayOnly($field))
-            ->map(fn (FormField $field): array => [
-                'name' => (string) $field->name,
-                'label' => (string) $field->label,
-                'input_type' => (string) $field->input_type,
-                'option_labels' => $this->answerLabels($field),
-            ])
+            ->flatMap(fn (FormField $field): array => $this->exportFields($field))
             ->values()
             ->all();
     }
@@ -58,7 +53,7 @@ final class FormAnswersExportService
     }
 
     /**
-     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}>  $fields
      * @return list<string>
      */
     public function csvHeader(array $fields): array
@@ -78,7 +73,7 @@ final class FormAnswersExportService
     }
 
     /**
-     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}>  $fields
      * @return list<string>
      */
     public function csvRow(FormAnswer $answer, array $fields): array
@@ -96,7 +91,7 @@ final class FormAnswersExportService
             $answer->member_confirmation_status?->value ?? '',
             $answer->group_token ?? '',
             ...array_map(
-                fn (array $field): string => $this->csvValue($answer, $field, $answers[$field['name']] ?? null),
+                fn (array $field): string => $this->csvValue($answer, $field, $this->answerValue($answers, $field)),
                 $fields,
             ),
         ];
@@ -106,7 +101,7 @@ final class FormAnswersExportService
      * Nama folder pengirim: nomor urut, nama tampilan, dan email bila ada.
      * Nomor urut menjaga dua peserta bernama sama tetap berada di folder berbeda.
      *
-     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}>  $fields
      */
     public function folderName(FormAnswer $answer, int $index, array $fields): string
     {
@@ -131,7 +126,7 @@ final class FormAnswersExportService
     /**
      * Lampiran yang benar-benar ada di disk untuk satu jawaban.
      *
-     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}>  $fields
      * @return list<array{field: string, label: string, disk: string, path: string, filename: string}>
      */
     public function fileEntries(FormAnswer $answer, array $fields): array
@@ -175,7 +170,7 @@ final class FormAnswersExportService
      * "nama"/"name" agar folder tidak jatuh ke nilai pertama yang kebetulan
      * tersimpan lebih dulu (MySQL JSON mengurutkan key).
      *
-     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}>  $fields
      */
     private function preferredAnswerName(FormAnswer $answer, array $fields): ?string
     {
@@ -203,10 +198,21 @@ final class FormAnswersExportService
     }
 
     /**
-     * @param  array{name: string, label: string, input_type: string, option_labels: array<string, string>}  $field
+     * @param  array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}  $field
      */
     private function csvValue(FormAnswer $answer, array $field, mixed $value): string
     {
+        if ($field['input_type'] === 'matrix') {
+            if (! is_string($value) || $value === '') {
+                return '';
+            }
+
+            $columnLabel = $field['option_labels'][$value] ?? $value;
+            $rowLabel = $field['matrix_row_label'] ?? '';
+
+            return $rowLabel.': '.$columnLabel;
+        }
+
         if ($field['input_type'] === 'fileUpload') {
             $paths = is_array($value) ? $value : [$value];
             $urls = [];
@@ -246,6 +252,85 @@ final class FormAnswersExportService
         }
 
         return $this->plainValue($value);
+    }
+
+    /**
+     * Expand a matrix field into one export column for each configured row.
+     *
+     * @return list<array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}>
+     */
+    private function exportFields(FormField $field): array
+    {
+        if (FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) !== 'matrix') {
+            return [[
+                'name' => (string) $field->name,
+                'label' => (string) $field->label,
+                'input_type' => (string) $field->input_type,
+                'option_labels' => $this->answerLabels($field),
+            ]];
+        }
+
+        $metadata = $field->metadata instanceof Collection
+            ? $field->metadata->all()
+            : (is_array($field->metadata) ? $field->metadata : []);
+        $rows = $metadata['rows'] ?? null;
+        $columns = $metadata['columns'] ?? null;
+        if (! is_array($rows) || ! array_is_list($rows) || ! is_array($columns) || ! array_is_list($columns)) {
+            return [];
+        }
+
+        $columnLabels = [];
+        foreach ($columns as $column) {
+            if (
+                is_array($column)
+                && is_string($column['id'] ?? null)
+                && is_string($column['label'] ?? null)
+            ) {
+                $columnLabels[$column['id']] = trim($column['label']);
+            }
+        }
+
+        $exportFields = [];
+        foreach ($rows as $row) {
+            if (
+                ! is_array($row)
+                || ! is_string($row['id'] ?? null)
+                || ! is_string($row['label'] ?? null)
+            ) {
+                continue;
+            }
+
+            $rowLabel = trim($row['label']);
+            $exportFields[] = [
+                'name' => (string) $field->name,
+                'label' => (string) $field->label.' - '.$rowLabel,
+                'input_type' => 'matrix',
+                'option_labels' => $columnLabels,
+                'matrix_row_id' => $row['id'],
+                'matrix_row_label' => $rowLabel,
+            ];
+        }
+
+        return $exportFields;
+    }
+
+    /** Read a regular field value or one row's matrix selection for CSV output. */
+    /**
+     * @param  array<string, mixed>  $answers
+     * @param  array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}  $field
+     */
+    private function answerValue(array $answers, array $field): mixed
+    {
+        if ($field['input_type'] !== 'matrix') {
+            return $answers[$field['name']] ?? null;
+        }
+
+        $matrixAnswer = $answers[$field['name']] ?? null;
+        if (! is_array($matrixAnswer) || ! isset($field['matrix_row_id'])) {
+            return null;
+        }
+
+        return $matrixAnswer[$field['matrix_row_id']] ?? null;
     }
 
     /** Resolve metadata labels used to display a selected answer in exports. */
@@ -356,7 +441,7 @@ final class FormAnswersExportService
     }
 
     /**
-     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>, matrix_row_id?: string, matrix_row_label?: string}>  $fields
      * @return list<string>
      */
     private function uniqueLabels(array $fields): array
