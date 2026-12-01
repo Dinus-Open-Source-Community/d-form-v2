@@ -61,12 +61,6 @@ final class FormPurposeRules
             ]);
         }
 
-        if ($currentPurpose === FormPurpose::DKelas->value && $purpose !== FormPurpose::DKelas) {
-            throw ValidationException::withMessages([
-                'metadata.purpose' => 'Tujuan D-Kelas tidak dapat diubah.',
-            ]);
-        }
-
         if ($hasSubmissions && $currentPurpose !== null && $purpose->value !== $currentPurpose) {
             throw ValidationException::withMessages([
                 'metadata.purpose' => 'Tujuan form tidak dapat diubah setelah ada isian.',

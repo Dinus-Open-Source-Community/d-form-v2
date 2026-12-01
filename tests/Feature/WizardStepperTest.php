@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\EventStatus;
+use App\Enums\FormStatus;
 use App\Models\Event;
 use App\Models\Form;
 use App\Models\FormField;
@@ -74,6 +75,42 @@ class WizardStepperTest extends TestCase
         $this->assertNotNull($form);
         $this->assertNull($form->closed_at);
         $this->assertSame(1, $event->forms()->count());
+    }
+
+    public function test_wizard_store_provisions_draft_form_with_registration_metadata(): void
+    {
+        Storage::fake('public');
+
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $this->actingAs($admin)->post(
+            route('dashboard.events.store'),
+            [
+                'title' => 'Wizard Draft Form Shape',
+                'location' => 'Campus Hall',
+                'description' => 'A full description for the event.',
+                'registration_start' => now()->startOfDay()->toDateString(),
+                'registration_end' => now()->addDays(3)->endOfDay()->toDateString(),
+                'start_date' => now()->addDays(10)->startOfDay()->toDateString(),
+                'end_date' => now()->addDays(11)->startOfDay()->toDateString(),
+                'quota' => 100,
+                'price' => '5000',
+                'session' => 'general',
+                'category' => 'rkt',
+                'banner' => UploadedFile::fake()->image('banner.jpg', 1200, 675),
+                'publish' => false,
+            ],
+            ['Accept' => 'application/json']
+        )->assertOk();
+
+        $event = Event::query()->where('title', 'Wizard Draft Form Shape')->firstOrFail();
+        $form = $event->forms()->firstOrFail();
+
+        $this->assertSame(FormStatus::Draft, $form->status);
+        $this->assertSame($admin->id, $form->created_by);
+        $this->assertSame('registration', $form->metadata['purpose']);
+        $this->assertSame('single', $form->metadata['registration_mode']);
     }
 
     public function test_x_inertia_store_returns_same_page_200_with_draft_event(): void
@@ -332,5 +369,52 @@ class WizardStepperTest extends TestCase
             'name' => 'note',
         ]);
         $this->assertSame(1, FormField::query()->where('form_id', $form->id)->count()); // only full_name active
+    }
+
+    /**
+     * Selesai wizard pada event published mengirim PUT yang sama dengan builder:
+     * status published + header lengkap. Header tidak lengkap ditolak dan draf tetap draf.
+     */
+    public function test_wizard_finish_publishes_the_form_only_with_a_complete_header(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        $event = Event::factory()->create([
+            'created_by' => $admin->id,
+            'status' => EventStatus::Published,
+            'registration_start' => now()->subDays(7),
+            'registration_end' => now()->addDays(30),
+            'quota' => 100,
+            'registered_count' => 0,
+        ]);
+        $form = Form::factory()->create([
+            'event_id' => $event->id,
+            'created_by' => $admin->id,
+            'status' => FormStatus::Draft,
+            'title' => 'Formulir Pendaftaran',
+            'description' => 'Isi data dirimu',
+            'closed_at' => now()->addDays(10),
+            'visible_for' => ['public'],
+            'metadata' => ['purpose' => 'registration', 'registration_mode' => 'single'],
+        ]);
+        $url = route('dashboard.events.forms.update', ['event' => $event, 'form' => $form], false);
+
+        $incomplete = [
+            'title' => '',
+            'description' => 'Isi data dirimu',
+            'closed_at' => now()->addDays(10)->format('Y-m-d\TH:i'),
+            'visible_for' => ['public'],
+            'metadata' => ['purpose' => 'registration', 'registration_mode' => 'single'],
+            'status' => 'published',
+        ];
+
+        $this->actingAs($admin)->put($url, $incomplete)->assertSessionHasErrors('title');
+        $this->assertSame(FormStatus::Draft, $form->refresh()->status);
+
+        $this->actingAs($admin)->put($url, array_merge($incomplete, ['title' => 'Formulir Pendaftaran']))
+            ->assertRedirect(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]));
+
+        $this->assertSame(FormStatus::Published, $form->refresh()->status);
     }
 }

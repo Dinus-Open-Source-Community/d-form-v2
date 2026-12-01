@@ -5,6 +5,7 @@ export const BUILDER_COLOCATED_MODULES = [
     'fieldMapping',
     'formBanner',
     'formBuilderFieldFactory',
+    'formBuilderHydration',
     'formBuilderPalette',
     'optionImage',
 ];

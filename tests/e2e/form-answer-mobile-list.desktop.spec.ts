@@ -1,7 +1,15 @@
 import type { Page } from '@playwright/test';
+import { readEnvironment } from './support/environment';
 import { expect, test } from './support/fixtures';
 
-test.use({ fixtureFormCount: 1, fixtureFieldCount: 2, fixtureSubmissionCount: 1, hasTouch: true });
+// Halaman edit mengotorisasi `update` pada event; fixture harus milik admin yang login.
+test.use({
+    fixtureFormCount: 1,
+    fixtureFieldCount: 2,
+    fixtureSubmissionCount: 1,
+    hasTouch: true,
+    fixtureOwnerEmail: readEnvironment().adminEmail,
+});
 
 const MOBILE = { width: 375, height: 812 };
 const DESKTOP = { width: 1280, height: 900 };

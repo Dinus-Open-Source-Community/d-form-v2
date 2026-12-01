@@ -1,11 +1,13 @@
 import type { Page } from '@playwright/test';
 import { runArtisanCommand } from './support/artisan';
 import { renameFieldViaDrawer } from './support/builderFieldCard';
+import { readEnvironment } from './support/environment';
 import { expect, test } from './support/fixtures';
 import { startRequestLog } from './support/network';
 import { parseTinkerJsonRecord, requireTinkerString } from './support/tinker';
 
-test.use({ fixtureFormCount: 1, fixtureFieldCount: 2 });
+// Halaman wizard mengotorisasi `update` pada event; fixture harus milik admin yang login.
+test.use({ fixtureFormCount: 1, fixtureFieldCount: 2, fixtureOwnerEmail: readEnvironment().adminEmail });
 
 const FIELDS_REQUEST_PATH = /\/admin\/events\/[^/]+\/forms\/[^/]+\/fields$/;
 const HEADER_PUT_PATH = /\/admin\/events\/[^/]+\/forms\/[^/]+$/;

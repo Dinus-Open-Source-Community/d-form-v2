@@ -651,4 +651,22 @@ describe('useAutosaveSync flush tanpa perubahan', () => {
         expect(JSON.parse(writes[0] ?? '{}')).toEqual({ bannerUrl: '', title: 'A' });
         expect(snapshots).toEqual([raw]);
     });
+
+    it("'skipped' mempertahankan hasUnsavedChanges dan tidak menandai saved", async () => {
+        vi.useFakeTimers();
+        const save = vi.fn<(snapshot: string) => Promise<'skipped'>>().mockResolvedValue('skipped');
+        const autosave = useAutosaveSync(() => 'v1', save, { debounceMs: DEBOUNCE_MS });
+
+        autosave.schedule();
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(autosave.status.value).toBe('idle');
+        expect(autosave.hasUnsavedChanges.value).toBe(true);
+
+        // Putaran berikutnya juga tidak boleh mengubah status menjadi saved.
+        await autosave.flush();
+        expect(autosave.status.value).not.toBe('saved');
+        expect(autosave.hasUnsavedChanges.value).toBe(true);
+    });
 });

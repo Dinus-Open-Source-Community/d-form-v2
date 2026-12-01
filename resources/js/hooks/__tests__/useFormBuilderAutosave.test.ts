@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, nextTick, ref, type Ref } from 'vue';
 import { HttpRequestError } from '@/adapters/http/httpError';
-import type { IFormBuilderAutosaveModels } from '@/hooks/useFormBuilderAutosave';
+import type { IFormBuilderPageModels } from '@/hooks/useFormBuilderAutosave';
 
 const saveFormFields = vi.fn<(url: string, fields: unknown[]) => Promise<void>>();
 const updateFormSettings = vi.fn<(url: string, payload: Record<string, unknown>) => Promise<void>>();
@@ -36,14 +36,14 @@ const EMPTY_METADATA = {
 };
 
 interface IHarness {
-    models: IFormBuilderAutosaveModels;
+    models: IFormBuilderPageModels;
     flush: () => Promise<void>;
     status: Ref<string>;
     hasUnsavedChanges: Ref<boolean>;
 }
 
 function createHarness(isDraft = true): IHarness {
-    const models: IFormBuilderAutosaveModels = {
+    const models: IFormBuilderPageModels = {
         formTitle: ref(''),
         formDescription: ref(''),
         successContent: ref(''),
@@ -85,8 +85,8 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-describe('autosave gabungan header dan fields', () => {
-    it('mengubah title menyimpan fields lalu header dalam satu siklus', async () => {
+describe('autosave parsial per channel', () => {
+    it('mengubah title hanya mengirim key title, tanpa mengirim ulang fields', async () => {
         const harness = createHarness();
 
         harness.models.formTitle.value = 'Judul Baru';
@@ -95,23 +95,26 @@ describe('autosave gabungan header dan fields', () => {
         expect(updateFormSettings).toHaveBeenCalledTimes(1);
         expect(updateFormSettings.mock.calls[0]?.[1]).toEqual({
             title: 'Judul Baru',
-            description: '',
             autosave: true,
         });
-        expect(saveFormFields).toHaveBeenCalledTimes(1);
+        expect(saveFormFields).not.toHaveBeenCalled();
     });
 
-    it('mengubah description menyimpan fields lalu header', async () => {
+    it('mengubah description hanya mengirim key description', async () => {
         const harness = createHarness();
 
         harness.models.formDescription.value = 'Deskripsi baru';
         await settle();
 
         expect(updateFormSettings).toHaveBeenCalledTimes(1);
-        expect(saveFormFields).toHaveBeenCalledTimes(1);
+        expect(updateFormSettings.mock.calls[0]?.[1]).toEqual({
+            description: 'Deskripsi baru',
+            autosave: true,
+        });
+        expect(saveFormFields).not.toHaveBeenCalled();
     });
 
-    it('mengubah pengaturan lain menyimpan snapshot gabungan', async () => {
+    it('mengubah pengaturan lain mengirim key yang berubah saja', async () => {
         const harness = createHarness();
 
         harness.models.closedAt.value = '2026-12-01T10:00';
@@ -120,11 +123,51 @@ describe('autosave gabungan header dan fields', () => {
         await settle();
 
         expect(updateFormSettings).toHaveBeenCalledTimes(1);
-        expect(saveFormFields).toHaveBeenCalledTimes(1);
+        expect(Object.keys(updateFormSettings.mock.calls[0]?.[1] ?? {}).sort()).toEqual([
+            'autosave',
+            'closed_at',
+            'metadata',
+            'visible_for',
+        ]);
+        expect(saveFormFields).not.toHaveBeenCalled();
+    });
+
+    it('mengubah banner mengirim path server, bukan blob', async () => {
+        const harness = createHarness();
+
+        harness.models.banner.value = {
+            id: 'banner-1',
+            bannerUrl: 'form-images/f-1/banner.png',
+            bannerFileName: 'banner.png',
+            caption: 'Banner form',
+        };
+        await settle();
+
+        expect(updateFormSettings.mock.calls[0]?.[1]).toEqual({
+            banner_url: 'form-images/f-1/banner.png',
+            banner_caption: 'Banner form',
+            autosave: true,
+        });
+        expect(saveFormFields).not.toHaveBeenCalled();
+    });
+
+    it('banner blob tidak memicu save apa pun', async () => {
+        const harness = createHarness();
+
+        harness.models.banner.value = {
+            id: 'banner-1',
+            bannerUrl: 'blob:http://localhost/1',
+            bannerFileName: 'banner.png',
+            caption: '',
+        };
+        await settle();
+
+        expect(updateFormSettings).not.toHaveBeenCalled();
+        expect(saveFormFields).not.toHaveBeenCalled();
     });
 });
 
-describe('autosave fields dan header bersama', () => {
+describe('pemisahan channel fields dan settings', () => {
     const FIELD = {
         id: 'f-1',
         type: 'short_text',
@@ -137,7 +180,7 @@ describe('autosave fields dan header bersama', () => {
         metadata: {},
     };
 
-    it('menambah section menyimpan snapshot gabungan', async () => {
+    it('menambah section hanya mengirim metadata, tanpa menyentuh fields', async () => {
         const harness = createHarness();
 
         harness.models.formMetadata.value = {
@@ -146,18 +189,17 @@ describe('autosave fields dan header bersama', () => {
         };
         await settle();
 
-        expect(saveFormFields).toHaveBeenCalledTimes(1);
-        expect(updateFormSettings).toHaveBeenCalledTimes(1);
+        expect(saveFormFields).not.toHaveBeenCalled();
+        expect(Object.keys(updateFormSettings.mock.calls[0]?.[1] ?? {}).sort()).toEqual(['autosave', 'metadata']);
     });
 
-    it('menambah section saat sudah ada field mengirim snapshot gabungan', async () => {
+    it('menambah section saat sudah ada field tidak mengirim ulang fields', async () => {
         const harness = createHarness();
 
         harness.models.formFields.value = [{ ...FIELD }];
         await settle();
         saveFormFields.mockClear();
         updateFormSettings.mockClear();
-        updateFormSettings.mockClear();
 
         harness.models.formMetadata.value = {
             ...EMPTY_METADATA,
@@ -165,7 +207,7 @@ describe('autosave fields dan header bersama', () => {
         };
         await settle();
 
-        expect(saveFormFields).toHaveBeenCalledTimes(1);
+        expect(saveFormFields).not.toHaveBeenCalled();
         expect(updateFormSettings).toHaveBeenCalledTimes(1);
     });
 
@@ -174,7 +216,7 @@ describe('autosave fields dan header bersama', () => {
 
         harness.models.banner.value = {
             id: 'banner-1',
-            bannerUrl: '/storage/form-images/banner.png',
+            bannerUrl: 'form-images/banner.png',
             bannerFileName: 'banner.png',
             caption: 'Banner form',
         };
@@ -184,7 +226,11 @@ describe('autosave fields dan header bersama', () => {
         expect(saveFormFields).toHaveBeenCalledTimes(1);
         expect(saveFormFields.mock.calls[0]?.[1]).toHaveLength(1);
         expect(saveFormFields.mock.calls[0]?.[1]).not.toContainEqual(expect.objectContaining({ name: 'form_banner' }));
-        expect(updateFormSettings).toHaveBeenCalledTimes(1);
+        expect(Object.keys(updateFormSettings.mock.calls[0]?.[1] ?? {}).sort()).toEqual([
+            'autosave',
+            'banner_caption',
+            'banner_url',
+        ]);
     });
 
     const fieldTriggers: Array<[string, (harness: IHarness) => void]> = [
@@ -227,7 +273,7 @@ describe('autosave fields dan header bersama', () => {
     ];
 
     for (const [label, mutate] of fieldTriggers) {
-        it(`${label} → tepat satu siklus autosave gabungan`, async () => {
+        it(`${label} → hanya kanal fields yang dikirim`, async () => {
             const harness = createHarness();
 
             harness.models.formFields.value = [{ ...FIELD }];
@@ -239,7 +285,7 @@ describe('autosave fields dan header bersama', () => {
             await settle();
 
             expect(saveFormFields).toHaveBeenCalledTimes(1);
-            expect(updateFormSettings).toHaveBeenCalledTimes(1);
+            expect(updateFormSettings).not.toHaveBeenCalled();
         });
     }
 
@@ -256,7 +302,7 @@ describe('autosave fields dan header bersama', () => {
 
         expect(saveFormFields).toHaveBeenCalledTimes(1);
         expect(saveFormFields.mock.calls[0]?.[1]).toEqual([]);
-        expect(updateFormSettings).toHaveBeenCalledTimes(1);
+        expect(updateFormSettings).not.toHaveBeenCalled();
     });
 
     it('form published hanya mengirim fields saat metadata field berubah', async () => {

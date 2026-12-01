@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\FormPurpose;
 use App\Models\Form;
 use App\Models\FormField;
+use App\Services\Du\DuFormCourseResolver;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -407,6 +408,13 @@ final class FormFieldsRequestValidation
                 if (!is_string($name) || $name === '') {
                     continue;
                 }
+
+                // Identitas field sistem D-Kelas ditegakkan server (`ensure`/`enforceSnapshotIdentity`);
+                // klien boleh mengirim id baru setelah keluar-masuk D-Kelas.
+                if ($name === DuFormCourseResolver::SYSTEM_FIELD_NAME) {
+                    continue;
+                }
+
                 $id = $field['id'] ?? null;
                 $currentId = is_string($id) ? $id : '';
 

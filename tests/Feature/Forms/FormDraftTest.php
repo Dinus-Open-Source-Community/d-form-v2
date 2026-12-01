@@ -225,6 +225,41 @@ class FormDraftTest extends TestCase
             ->count());
     }
 
+    public function test_draft_scope_includes_registration_mode(): void
+    {
+        $owner = $this->organizer();
+        $event = $this->eventOwnedBy($owner);
+
+        $single = $this->actingAs($owner)
+            ->postJson($this->draftPath($event), [
+                'purpose' => FormPurpose::Registration->value,
+                'mode' => 'single',
+            ])
+            ->assertOk()
+            ->json('form.id');
+
+        $bundle = $this->actingAs($owner)
+            ->postJson($this->draftPath($event), [
+                'purpose' => FormPurpose::Registration->value,
+                'mode' => 'bundle',
+            ])
+            ->assertOk()
+            ->json('form.id');
+
+        $this->assertNotSame($single, $bundle);
+
+        $again = $this->actingAs($owner)
+            ->postJson($this->draftPath($event), [
+                'purpose' => FormPurpose::Registration->value,
+                'mode' => 'bundle',
+            ])
+            ->assertOk()
+            ->json('form.id');
+
+        $this->assertSame($bundle, $again);
+        $this->assertSame('bundle', Form::query()->findOrFail($bundle)->metadata['registration_mode']);
+    }
+
     public function test_member_cannot_create_a_draft(): void
     {
         $owner = $this->organizer();
@@ -249,16 +284,18 @@ class FormDraftTest extends TestCase
         $this->assertSame(0, Form::query()->where('event_id', $event->id)->count());
     }
 
-    public function test_non_creator_super_admin_cannot_create_a_draft(): void
+    public function test_non_creator_super_admin_can_create_a_draft(): void
     {
         $event = $this->eventOwnedBy($this->organizer());
         $superAdmin = $this->organizer('super-admin');
 
         $this->actingAs($superAdmin)
             ->postJson($this->draftPath($event))
-            ->assertForbidden();
+            ->assertOk()
+            ->assertJsonPath('form.is_draft', true);
 
-        $this->assertSame(0, Form::query()->where('event_id', $event->id)->count());
+        $form = Form::query()->where('event_id', $event->id)->sole();
+        $this->assertSame($superAdmin->id, $form->created_by);
     }
 
     public function test_draft_snapshot_resumes_persisted_header_and_fields_after_reload(): void
@@ -341,7 +378,7 @@ class FormDraftTest extends TestCase
             ->assertJsonMissingPath('forms')
             ->assertJsonMissingPath('form.submissions');
 
-        $this->assertSame(['form', 'fields'], array_keys($response->json()));
+        $this->assertSame(['form', 'fields', 'form_share'], array_keys($response->json()));
         $this->assertStringNotContainsString('Sibling Form', $response->getContent());
     }
 
@@ -588,6 +625,54 @@ class FormDraftTest extends TestCase
         $this->assertNull($form->closed_at);
         $this->assertNull($form->metadata);
         $this->assertTrue($form->isDraft());
+    }
+
+    public function test_draft_autosave_keeps_partial_banner_settings_and_metadata(): void
+    {
+        $owner = $this->organizer();
+        $event = $this->eventOwnedBy($owner);
+        $form = $this->draft($event, $owner);
+
+        // Persis payload frontend: key yang berubah saja, tanpa title/description.
+        $this->actingAs($owner)
+            ->putJson($this->updatePath($event, $form), [
+                'autosave' => true,
+                'banner_url' => 'form-images/'.$form->id.'/banner.png',
+                'banner_caption' => 'Banner utama',
+                'closed_at' => '2026-12-24 10:00:00',
+                'visible_for' => [EventFormVisibility::Public->value],
+                'success_content' => 'Terima kasih',
+            ])
+            ->assertOk()
+            ->assertJson(['ok' => true]);
+
+        $form->refresh();
+        $this->assertSame('form-images/'.$form->id.'/banner.png', $form->banner_url);
+        $this->assertSame('Banner utama', $form->banner_caption);
+        $this->assertSame('Terima kasih', $form->success_content);
+        $this->assertNotNull($form->closed_at);
+        $this->assertSame('', $form->title);
+        $this->assertTrue($form->isDraft());
+
+        $this->actingAs($owner)
+            ->putJson($this->updatePath($event, $form), [
+                'autosave' => true,
+                'metadata' => [
+                    'purpose' => FormPurpose::Registration->value,
+                    'registration_mode' => 'single',
+                    'sections' => [
+                        ['id' => 'section-1', 'title' => 'Data Diri'],
+                        ['id' => 'section-2', 'title' => 'Motivasi'],
+                    ],
+                ],
+            ])
+            ->assertOk();
+
+        $this->assertSame(
+            [['id' => 'section-1', 'title' => 'Data Diri'], ['id' => 'section-2', 'title' => 'Motivasi']],
+            $form->refresh()->metadata['sections'] ?? null,
+        );
+        $this->assertSame('Banner utama', $form->banner_caption);
     }
 
     public function test_draft_autosave_keeps_the_field_sync_while_the_header_is_incomplete(): void
@@ -931,37 +1016,34 @@ class FormDraftTest extends TestCase
                 ->where('form.is_draft', true));
     }
 
-    public function test_non_creator_cannot_open_the_draft(): void
+    public function test_non_creator_super_admin_can_open_and_edit_the_draft(): void
     {
         $owner = $this->organizer();
         $event = $this->eventOwnedBy($owner);
         $form = $this->draft($event, $owner);
         $superAdmin = $this->organizer('super-admin');
 
+        // Super-admin lolos EventPolicy@update, jadi harus lolos guard draft juga:
+        // halaman create tidak lagi punya fallback 403.
         $this->actingAs($superAdmin)
             ->get($this->showPath($event, $form))
-            ->assertNotFound();
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Events/Forms/Show')
+                ->where('form.is_draft', true));
 
         $this->actingAs($superAdmin)
-            ->putJson($this->updatePath($event, $form), $this->completeFormPayload(['publish' => true]))
-            ->assertNotFound();
-
-        $this->actingAs($superAdmin)
-            ->putJson($this->updatePath($event, $form), ['autosave' => true, 'title' => 'Hijacked'])
-            ->assertNotFound();
+            ->putJson($this->updatePath($event, $form), ['autosave' => true, 'title' => 'Super admin edit'])
+            ->assertOk();
 
         $this->actingAs($superAdmin)
             ->postJson($this->fieldsPath($event, $form), ['fields' => [$this->fieldRow()]])
-            ->assertForbidden();
+            ->assertOk();
 
-        // Payload array kosong pun tetap ditolak: guard kepemilikan draft
-        // berjalan sebelum validasi isi.
-        $this->actingAs($superAdmin)
-            ->postJson($this->fieldsPath($event, $form), ['fields' => []])
-            ->assertForbidden();
-
-        $this->assertTrue($form->refresh()->isDraft());
-        $this->assertSame(0, $form->formFields()->count());
+        $form->refresh();
+        $this->assertSame('Super admin edit', $form->title);
+        $this->assertTrue($form->isDraft());
+        $this->assertSame(1, $form->formFields()->count());
     }
 
     public function test_published_form_of_another_creator_stays_accessible_to_the_policy(): void

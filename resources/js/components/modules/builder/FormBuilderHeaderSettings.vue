@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { Label } from '@/components/ui/label';
 import FormBuilderBannerBlock from './FormBuilderBannerBlock.vue';
 import type { IFormBannerState } from './formBanner';
-import { FORM_DESCRIPTION_MAX_LENGTH, FORM_TITLE_MAX_LENGTH } from '@/constants/formBuilderLimits';
+import { FORM_BUILDER_DESCRIPTION_MAX_LENGTH, FORM_BUILDER_TITLE_MAX_LENGTH } from '@/constants/formBuilderLimits';
 import { joinAriaIds } from '@/lib/ariaIds';
 
 const formTitle = defineModel<string>('formTitle', { required: true });
@@ -41,13 +41,13 @@ function capToMaxLength(value: string, max: number): string {
 
 function onTitleInput(event: Event): void {
     const input = event.target as HTMLInputElement;
-    input.value = capToMaxLength(input.value, FORM_TITLE_MAX_LENGTH);
+    input.value = capToMaxLength(input.value, FORM_BUILDER_TITLE_MAX_LENGTH);
     formTitle.value = input.value;
 }
 
 function onDescriptionInput(event: Event): void {
     const textarea = event.target as HTMLTextAreaElement;
-    textarea.value = capToMaxLength(textarea.value, FORM_DESCRIPTION_MAX_LENGTH);
+    textarea.value = capToMaxLength(textarea.value, FORM_BUILDER_DESCRIPTION_MAX_LENGTH);
     formDescription.value = textarea.value;
 }
 </script>
@@ -70,15 +70,15 @@ function onDescriptionInput(event: Event): void {
                 <span
                     data-testid="form-title-counter"
                     class="text-muted-foreground text-[11px] font-medium tabular-nums"
-                    :class="titleLength >= FORM_TITLE_MAX_LENGTH ? 'text-destructive' : ''"
+                    :class="titleLength >= FORM_BUILDER_TITLE_MAX_LENGTH ? 'text-destructive' : ''"
                 >
-                    {{ titleLength }}/{{ FORM_TITLE_MAX_LENGTH }}
+                    {{ titleLength }}/{{ FORM_BUILDER_TITLE_MAX_LENGTH }}
                 </span>
             </div>
             <input
                 id="f-title"
                 :value="formTitle"
-                :maxlength="FORM_TITLE_MAX_LENGTH"
+                :maxlength="FORM_BUILDER_TITLE_MAX_LENGTH"
                 placeholder="Contoh: Pendaftaran Startup Pitch Night"
                 class="font-display text-foreground placeholder:text-muted-foreground/65 border-input bg-background focus-visible:ring-ring/30 w-full rounded-lg border px-3 py-2 text-sm leading-snug font-semibold tracking-tight shadow-sm outline-none focus-visible:ring-[3px] sm:text-base"
                 :aria-invalid="props.titleError !== undefined"
@@ -86,7 +86,7 @@ function onDescriptionInput(event: Event): void {
                 @input="onTitleInput"
             />
             <p id="f-title-hint" class="text-muted-foreground text-xs">
-                Maksimal {{ FORM_TITLE_MAX_LENGTH }} karakter.
+                Maksimal {{ FORM_BUILDER_TITLE_MAX_LENGTH }} karakter.
             </p>
             <p v-if="props.titleError" id="f-title-error" class="text-destructive text-xs">
                 {{ props.titleError }}
@@ -99,15 +99,15 @@ function onDescriptionInput(event: Event): void {
                 <span
                     data-testid="form-description-counter"
                     class="text-muted-foreground text-[11px] font-medium tabular-nums"
-                    :class="descriptionLength >= FORM_DESCRIPTION_MAX_LENGTH ? 'text-destructive' : ''"
+                    :class="descriptionLength >= FORM_BUILDER_DESCRIPTION_MAX_LENGTH ? 'text-destructive' : ''"
                 >
-                    {{ descriptionLength }}/{{ FORM_DESCRIPTION_MAX_LENGTH }}
+                    {{ descriptionLength }}/{{ FORM_BUILDER_DESCRIPTION_MAX_LENGTH }}
                 </span>
             </div>
             <textarea
                 id="f-description"
                 :value="formDescription"
-                :maxlength="FORM_DESCRIPTION_MAX_LENGTH"
+                :maxlength="FORM_BUILDER_DESCRIPTION_MAX_LENGTH"
                 rows="3"
                 placeholder="Satu atau dua kalimat tentang siapa yang cocok mengisi form ini."
                 class="text-foreground placeholder:text-muted-foreground/65 border-input bg-background focus-visible:ring-ring/30 min-h-[3.25rem] w-full resize-none rounded-lg border px-3 py-2 text-sm leading-relaxed shadow-sm outline-none focus-visible:ring-[3px]"
@@ -116,7 +116,7 @@ function onDescriptionInput(event: Event): void {
                 @input="onDescriptionInput"
             ></textarea>
             <p id="f-description-hint" class="text-muted-foreground text-xs">
-                Maksimal {{ FORM_DESCRIPTION_MAX_LENGTH }} karakter.
+                Maksimal {{ FORM_BUILDER_DESCRIPTION_MAX_LENGTH }} karakter.
             </p>
             <p v-if="props.descriptionError" id="f-description-error" class="text-destructive text-xs">
                 {{ props.descriptionError }}

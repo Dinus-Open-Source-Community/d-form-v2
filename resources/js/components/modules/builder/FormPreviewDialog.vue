@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { X, Star, Upload, ImagePlus, Send } from 'lucide-vue-next';
+import { X, Star, Upload, ImagePlus } from 'lucide-vue-next';
 import { optionLabel, optionImageUrl, type IFieldOptionEntry } from '@/components/modules/builder/fieldMapping';
-import { formatDefaultUploadFormats } from '@/lib/formUploadFormats';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { formatAllowedUploadFormats, formatDefaultUploadFormats } from '@/lib/formUploadFormats';
+import { formatFileSize } from '@/lib/fileDisplay';
+import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
-import { createUuid } from '@/lib/uuid';
-import PageHeader from '@/components/modules/builder/PageHeader.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,18 +16,8 @@ import FormPriceBlock from '@/components/core/FormPriceBlock.vue';
 import { formFieldPrice } from '@/lib/formPrice';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SimpleSelect, type SimpleSelectOption } from '@/components/ui/simple-select';
-
-/** Mirrors canvas builder field shape used by Show/Create with unknown metadata values. */
-export interface IFormPreviewField {
-    id: string;
-    type: string;
-    label: string;
-    description?: string;
-    required?: boolean;
-    placeholder?: string;
-    options?: IFieldOptionEntry[];
-    metadata?: Record<string, unknown>;
-}
+import type { TFormFieldRules } from '@/types/form';
+import type { IBuilderField } from '@/types/form-builder';
 
 const props = defineProps<{
     open: boolean;
@@ -35,21 +25,15 @@ const props = defineProps<{
     description?: string;
     formBannerUrl?: string;
     formBannerCaption?: string;
-    fields?: IFormPreviewField[];
+    fields?: IBuilderField[];
 }>();
 
 const emit = defineEmits<{ close: [] }>();
 
 const fieldsSafe = computed(() => props.fields ?? []);
 
-const bannerResolved = computed(() => {
-    const u = (props.formBannerUrl || '').trim();
-    if (!u) return '';
-    if (u.startsWith('data:')) return u;
-    if (/^https?:\/\//i.test(u)) return u;
-    if (u.startsWith('/')) return u;
-    return `/storage/${u.replace(/^\/+/, '')}`;
-});
+/** Satu jalur normalisasi URL banner yang sama dengan kanvas dan form isian. */
+const bannerResolved = computed(() => normalizePublicStorageUrl(props.formBannerUrl ?? ''));
 
 const bannerCaptionTrim = computed(() => (props.formBannerCaption || '').trim());
 
@@ -59,6 +43,8 @@ const hasFormDescription = computed(() => Boolean((props.description || '').trim
 
 // Local non-persisted state so stars / radii feel interactive (preview only)
 const ratingSelection = ref<Record<string, number>>({});
+const dropdownSelection = ref<Record<string, string>>({});
+const previewTitleTarget = ref<HTMLElement | null>(null);
 
 watch(
     () => props.open,
@@ -74,26 +60,101 @@ watch(
     }
 );
 
-function metaString(field: IFormPreviewField, key: string): string {
+function metaString(field: IBuilderField, key: string): string {
     const v = field.metadata?.[key];
     return typeof v === 'string' ? v : '';
 }
 
-function metaNumber(field: IFormPreviewField, key: string, fallback: number): number {
+function metaNumber(field: IBuilderField, key: string, fallback: number): number {
     const v = field.metadata?.[key];
     return typeof v === 'number' && !Number.isNaN(v) ? v : fallback;
 }
 
-function optionEntries(field: IFormPreviewField): IFieldOptionEntry[] {
-    const raw = field.options;
-    if (!Array.isArray(raw)) return [];
-    return raw.map((opt) => {
-        if (typeof opt === 'object' && opt !== null) return opt as IFieldOptionEntry;
-        return { id: createUuid(), type: 'text', label: String(opt) } as IFieldOptionEntry;
-    });
+function fieldRules(field: IBuilderField): TFormFieldRules {
+    return readRuleSet(field.metadata ?? {});
 }
 
-function dropdownOptions(field: IFormPreviewField): SimpleSelectOption[] {
+function positiveNumber(value: unknown): number | undefined {
+    const parsed =
+        typeof value === 'number'
+            ? value
+            : typeof value === 'string' && value.trim() !== ''
+              ? Number(value)
+              : Number.NaN;
+
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function fieldMaxLength(field: IBuilderField): number | undefined {
+    if (!['short_text', 'long_text'].includes(field.type)) return undefined;
+
+    return positiveNumber(fieldRules(field).max) ?? positiveNumber(field.metadata?.maxLength);
+}
+
+function fieldRuleNumber(field: IBuilderField, key: 'min' | 'max'): number | undefined {
+    const value = fieldRules(field)[key];
+
+    return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function fieldInputType(field: IBuilderField): string {
+    if (field.type === 'phone') return 'tel';
+    if (field.type === 'short_text') return 'text';
+
+    return field.type;
+}
+
+function uploadFormats(field: IBuilderField): string {
+    const allowedMimeTypes = field.metadata?.allowed_mime_types;
+    if (Array.isArray(allowedMimeTypes)) {
+        const formats = allowedMimeTypes.filter((value): value is string => typeof value === 'string');
+        const formatted = formatAllowedUploadFormats(formats);
+        if (formatted !== '') return formatted;
+    }
+
+    const accepts = metaString(field, 'accepts')
+        .split(',')
+        .map((format) => format.trim().replace(/^\./, '').toUpperCase())
+        .filter((format) => format !== '');
+    if (accepts.length > 0) return accepts.join(', ');
+
+    return formatDefaultUploadFormats(field.type === 'image_upload' ? 'image_upload' : 'file_upload');
+}
+
+function uploadHint(field: IBuilderField): string {
+    const rules = fieldRules(field);
+    const parts = [uploadFormats(field)];
+    const maxSizeKb = positiveNumber(rules.max_size);
+    if (maxSizeKb !== undefined) parts.push(`Maks. ${formatFileSize(maxSizeKb * 1024)}`);
+
+    if (readMetaBoolean(field.metadata ?? {}, 'multiple')) {
+        const maxFiles = positiveNumber(field.metadata?.max_files);
+        const maxTotalSizeKb = positiveNumber(field.metadata?.max_total_size_kb);
+        if (maxFiles !== undefined) parts.push(`Maks. ${maxFiles} berkas`);
+        if (maxTotalSizeKb !== undefined) parts.push(`Total maks. ${formatFileSize(maxTotalSizeKb * 1024)}`);
+    }
+
+    return parts.filter((part) => part !== '').join(' · ');
+}
+
+function closePreview(): void {
+    emit('close');
+}
+
+function onDialogOpenChange(isOpen: boolean): void {
+    if (!isOpen) closePreview();
+}
+
+function onDialogOpenAutoFocus(event: Event): void {
+    event.preventDefault();
+    previewTitleTarget.value?.focus();
+}
+
+function optionEntries(field: IBuilderField): IFieldOptionEntry[] {
+    return field.options ?? [];
+}
+
+function dropdownOptions(field: IBuilderField): SimpleSelectOption[] {
     return optionEntries(field).map((opt, oi) => ({
         value: String(opt.id || `option-${oi}`),
         label: optionLabel(opt),
@@ -108,396 +169,348 @@ function optKey(opt: IFieldOptionEntry, i: number): string {
     return `${opt.id || i}`;
 }
 
-function ratingStars(field: IFormPreviewField): number[] {
+function ratingStars(field: IBuilderField): number[] {
     const n = Math.min(Math.max(metaNumber(field, 'maxStars', 5), 1), 10);
     return Array.from({ length: n }, (_, i) => i + 1);
 }
 </script>
 
 <template>
-    <Teleport to="body">
-        <Transition name="preview-fade">
-            <div
-                v-if="open"
-                class="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6"
-                role="dialog"
-                aria-modal="true"
-                aria-label="Form respondent preview"
-            >
-                <div class="bg-foreground/40 absolute inset-0 backdrop-blur-[2px]" @click="emit('close')" />
-
-                <div
-                    class="border-border bg-card relative z-10 flex max-h-[min(92vh,880px)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-sm"
-                >
-                    <div
-                        class="border-border from-muted/60 via-card to-primary/5 flex shrink-0 items-start justify-between gap-3 border-b bg-gradient-to-r px-4 py-3 sm:px-5"
+    <Dialog :open="open" @update:open="onDialogOpenChange">
+        <DialogContent
+            class="border-border bg-background flex max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-xl p-0 sm:w-[calc(100vw-3rem)] sm:max-w-4xl"
+            overlay-class="bg-foreground/40 backdrop-blur-[2px]"
+            :show-close-button="false"
+            @open-auto-focus="onDialogOpenAutoFocus"
+            @keydown.esc="closePreview"
+        >
+            <header class="border-border flex shrink-0 items-start justify-between gap-4 border-b px-4 py-4 sm:px-6">
+                <div ref="previewTitleTarget" tabindex="-1" class="min-w-0 space-y-1 outline-none">
+                    <DialogTitle class="font-display text-lg font-semibold">Pratinjau formulir</DialogTitle>
+                    <DialogDescription class="text-xs sm:text-sm">
+                        Periksa tampilan formulir sebelum dibagikan.
+                    </DialogDescription>
+                </div>
+                <DialogClose as-child>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        aria-label="Tutup pratinjau"
+                        class="size-11 shrink-0"
                     >
-                        <div class="flex h-full w-full items-start">
-                            <p class="text-muted-foreground text-base font-extrabold tracking-wider uppercase">
-                                Respondent preview
-                            </p>
-                        </div>
-                        <Button
-                            radius="icon"
-                            variant="ghost"
-                            size="icon"
-                            class="hover:border-border hover:bg-muted/60 size-9 shrink-0 border border-transparent"
-                            type="button"
-                            aria-label="Close preview"
-                            @click="emit('close')"
+                        <X class="size-4" />
+                    </Button>
+                </DialogClose>
+            </header>
+
+            <div class="min-h-0 flex-1 overflow-y-auto bg-muted/40">
+                <div class="mx-auto w-full max-w-2xl px-4 py-6 sm:px-8 sm:py-8">
+                    <div
+                        v-if="bannerResolved || bannerCaptionTrim"
+                        class="border-border bg-card mb-6 overflow-hidden rounded-xl border shadow-xs"
+                    >
+                        <img
+                            v-if="bannerResolved"
+                            :src="bannerResolved"
+                            alt=""
+                            class="aspect-[3/1] w-full object-cover"
+                        />
+                        <p
+                            v-if="bannerCaptionTrim"
+                            class="border-border text-muted-foreground border-t px-4 py-3 text-sm leading-relaxed sm:px-5"
                         >
-                            <X class="size-4" />
-                        </Button>
+                            {{ bannerCaptionTrim }}
+                        </p>
                     </div>
 
-                    <div class="bg-muted/25 flex-1 overflow-y-auto px-4 py-6 sm:px-6">
-                        <div class="mx-auto max-w-3xl">
-                            <div
-                                v-if="bannerResolved || bannerCaptionTrim"
-                                class="border-border bg-card overflow-hidden rounded-2xl border shadow-sm"
-                                :class="hasFormDescription ? 'mb-6' : 'mb-4'"
+                    <header class="border-border bg-card space-y-2 rounded-xl border px-5 py-5 text-center shadow-xs sm:px-8 sm:py-6">
+                        <h1
+                            class="font-display text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl"
+                        >
+                            {{ titleText }}
+                        </h1>
+                        <p v-if="hasFormDescription" class="text-muted-foreground text-sm leading-relaxed sm:text-base">
+                            {{ description }}
+                        </p>
+                    </header>
+
+                    <div
+                        v-if="fieldsSafe.length === 0"
+                        class="border-border bg-card mt-6 rounded-xl border px-5 py-8 shadow-xs"
+                    >
+                        <p class="text-foreground text-base font-semibold">Belum ada pertanyaan</p>
+                        <p class="text-muted-foreground mt-1 max-w-prose text-sm leading-relaxed">
+                            Tambahkan field di kanvas builder untuk melihat isi formulir di sini.
+                        </p>
+                    </div>
+
+                    <div v-else class="mt-6 flex flex-col gap-4">
+                        <template v-for="field in fieldsSafe" :key="field.id">
+                            <FormPriceBlock
+                                v-if="field.type === 'price' && formFieldPrice(field.metadata) > 0"
+                                :label="field.label"
+                                :base="formFieldPrice(field.metadata)"
+                                :quote="null"
+                            />
+
+                            <div v-else-if="field.type === 'price'" />
+
+                            <section
+                                v-else-if="field.type === 'heading'"
+                                class="border-border bg-card rounded-2xl border px-5 py-4 shadow-xs"
+                            >
+                                <h2
+                                    class="font-display text-foreground text-xl font-semibold tracking-tight sm:text-2xl"
+                                >
+                                    {{ metaString(field, 'content') || field.label }}
+                                </h2>
+                                <p v-if="field.description" class="text-muted-foreground mt-1 text-sm leading-relaxed">
+                                    {{ field.description }}
+                                </p>
+                            </section>
+
+                            <section
+                                v-else-if="field.type === 'paragraph'"
+                                class="border-border bg-card rounded-2xl border px-5 py-4 shadow-xs"
+                            >
+                                <FormParagraphContent
+                                    :content="metaString(field, 'content')"
+                                    :fallback="field.description || field.label"
+                                />
+                            </section>
+
+                            <hr v-else-if="field.type === 'divider'" class="app-divider my-2" />
+
+                            <figure
+                                v-else-if="field.type === 'image'"
+                                class="border-border bg-card overflow-hidden rounded-2xl border shadow-xs"
                             >
                                 <img
-                                    v-if="bannerResolved"
-                                    :src="bannerResolved"
-                                    alt=""
-                                    class="aspect-[3/1] w-full object-cover"
+                                    v-if="choiceThumb(metaString(field, 'imageUrl'))"
+                                    :src="choiceThumb(metaString(field, 'imageUrl'))"
+                                    :alt="metaString(field, 'alt') || metaString(field, 'caption') || field.label"
+                                    class="w-full object-cover"
                                 />
-                                <p
-                                    v-if="bannerCaptionTrim"
-                                    class="border-border text-muted-foreground border-t px-5 py-4 text-sm leading-relaxed"
+                                <figcaption
+                                    v-if="field.label || field.description || metaString(field, 'caption').trim()"
+                                    class="space-y-1 px-5 py-4"
                                 >
-                                    {{ bannerCaptionTrim }}
-                                </p>
-                            </div>
+                                    <p v-if="field.label" class="text-foreground text-sm font-medium">
+                                        {{ field.label }}
+                                    </p>
+                                    <p v-if="field.description" class="text-muted-foreground text-sm leading-relaxed">
+                                        {{ field.description }}
+                                    </p>
+                                    <p
+                                        v-if="metaString(field, 'caption').trim()"
+                                        class="text-muted-foreground text-xs leading-relaxed"
+                                    >
+                                        {{ metaString(field, 'caption') }}
+                                    </p>
+                                </figcaption>
+                            </figure>
 
-                            <PageHeader :title="titleText" :subtitle="description || undefined" />
-
-                            <div
-                                v-if="fieldsSafe.length === 0"
-                                class="app-surface-soft rounded-2xl py-12 text-center"
-                                :class="hasFormDescription ? 'mt-6' : 'mt-3'"
-                            >
-                                <p class="text-foreground text-sm font-semibold">No questions yet</p>
-                                <p class="text-muted-foreground mx-auto mt-1.5 max-w-sm text-xs leading-relaxed">
-                                    Add fields from the canvas — they’ll show up here exactly as respondents will see
-                                    them.
-                                </p>
-                            </div>
-
-                            <div
+                            <section
                                 v-else
-                                class="flex flex-col"
-                                :class="hasFormDescription ? 'mt-5 gap-3' : 'mt-2 gap-2.5'"
+                                class="border-border bg-card space-y-2.5 rounded-2xl border p-4 shadow-xs sm:p-5"
                             >
-                                <template v-for="field in fieldsSafe" :key="field.id">
-                                    <FormPriceBlock
-                                        v-if="field.type === 'price' && formFieldPrice(field.metadata) > 0"
-                                        :label="field.label"
-                                        :base="formFieldPrice(field.metadata)"
-                                        :quote="null"
+                                <div class="space-y-1">
+                                    <h2
+                                        class="text-foreground flex items-start gap-1 text-sm font-semibold sm:text-base"
+                                    >
+                                        {{ field.label }}
+                                        <span v-if="field.required" class="text-destructive" aria-label="wajib diisi">
+                                            *
+                                        </span>
+                                    </h2>
+                                    <p
+                                        v-if="field.description"
+                                        class="text-muted-foreground text-xs leading-relaxed sm:text-sm"
+                                    >
+                                        {{ field.description }}
+                                    </p>
+                                </div>
+
+                                <Input
+                                    v-if="['short_text', 'email', 'phone', 'number', 'time'].includes(field.type)"
+                                    :id="`preview-field-${field.id}`"
+                                    :type="fieldInputType(field)"
+                                    :placeholder="field.placeholder ?? ''"
+                                    :maxlength="fieldMaxLength(field)"
+                                    :min="fieldRuleNumber(field, 'min')"
+                                    :max="fieldRuleNumber(field, 'max')"
+                                    :required="field.required"
+                                    :aria-label="field.label"
+                                    :aria-required="field.required || undefined"
+                                    disabled
+                                    class="bg-muted/20 h-11 text-sm disabled:cursor-default disabled:opacity-100"
+                                    tabindex="-1"
+                                />
+
+                                <Textarea
+                                    v-else-if="field.type === 'long_text'"
+                                    :id="`preview-field-${field.id}`"
+                                    :placeholder="field.placeholder ?? ''"
+                                    :maxlength="fieldMaxLength(field)"
+                                    :required="field.required"
+                                    :aria-label="field.label"
+                                    :aria-required="field.required || undefined"
+                                    rows="4"
+                                    class="bg-muted/20 resize-y text-sm disabled:cursor-default disabled:opacity-100"
+                                    tabindex="-1"
+                                />
+
+                                <div v-else-if="field.type === 'dropdown'">
+                                    <SimpleSelect
+                                        :id="`preview-field-${field.id}`"
+                                        :model-value="dropdownSelection[field.id] ?? ''"
+                                        :options="dropdownOptions(field)"
+                                        :placeholder="field.placeholder?.trim() || 'Pilih salah satu…'"
+                                        :required="field.required"
+                                        :aria-label="field.label"
+                                        class="bg-muted/20 h-11 w-full text-sm"
+                                        @update:model-value="dropdownSelection[field.id] = $event"
                                     />
+                                </div>
 
-                                    <div v-else-if="field.type === 'price'" class="hidden" />
-
-                                    <div
-                                        v-else-if="field.type === 'heading'"
-                                        class="border-primary/20 bg-primary/5 rounded-2xl border px-5 py-4 shadow-xs"
+                                <div
+                                    v-else-if="field.type === 'radio'"
+                                    role="radiogroup"
+                                    :aria-label="field.label"
+                                    class="flex flex-col gap-2"
+                                >
+                                    <label
+                                        v-for="(opt, oi) in optionEntries(field)"
+                                        :key="optKey(opt, oi)"
+                                        class="border-border bg-card text-foreground flex cursor-default items-center gap-3 rounded-lg border px-3 py-2.5 text-sm"
                                     >
-                                        <h2 class="font-display text-foreground text-2xl font-bold tracking-tight">
-                                            {{ metaString(field, 'content') || field.label }}
-                                        </h2>
-                                        <p v-if="field.description" class="text-muted-foreground mt-1 text-sm">
-                                            {{ field.description }}
-                                        </p>
-                                    </div>
-
-                                    <div
-                                        v-else-if="field.type === 'paragraph'"
-                                        class="border-border bg-muted/30 rounded-2xl border px-5 py-4 shadow-xs"
-                                    >
-                                        <FormParagraphContent
-                                            :content="metaString(field, 'content')"
-                                            :fallback="field.description || field.label"
+                                        <input
+                                            type="radio"
+                                            class="accent-primary size-4"
+                                            :name="`preview_${field.id}`"
+                                            tabindex="-1"
                                         />
-                                    </div>
-
-                                    <hr v-else-if="field.type === 'divider'" class="app-divider my-1" />
-
-                                    <div
-                                        v-else-if="field.type === 'image'"
-                                        class="border-border bg-card overflow-hidden rounded-2xl border shadow-xs"
-                                    >
-                                        <div
-                                            v-if="field.label || field.description"
-                                            class="space-y-1 px-5 pt-4"
-                                            :class="
-                                                choiceThumb(metaString(field, 'imageUrl')) ||
-                                                metaString(field, 'caption').trim()
-                                                    ? 'pb-3'
-                                                    : 'pb-4'
-                                            "
-                                        >
-                                            <h3 v-if="field.label" class="text-foreground text-sm font-semibold">
-                                                {{ field.label }}
-                                            </h3>
-                                            <p
-                                                v-if="field.description"
-                                                class="text-muted-foreground text-xs leading-relaxed"
-                                            >
-                                                {{ field.description }}
-                                            </p>
-                                        </div>
                                         <img
-                                            v-if="choiceThumb(metaString(field, 'imageUrl'))"
-                                            :src="choiceThumb(metaString(field, 'imageUrl'))"
-                                            :alt="
-                                                metaString(field, 'alt') || metaString(field, 'caption') || field.label
-                                            "
-                                            class="w-full object-cover"
-                                            :class="field.label || field.description ? 'border-border border-t' : ''"
+                                            v-if="opt.type === 'image' && optionImageUrl(opt)"
+                                            :src="choiceThumb(optionImageUrl(opt))"
+                                            :alt="opt.label"
+                                            class="border-border size-12 shrink-0 rounded-md border object-cover"
                                         />
-                                        <p
-                                            v-if="metaString(field, 'caption').trim()"
-                                            class="border-border text-muted-foreground border-t px-5 py-3 text-sm leading-relaxed"
+                                        <span>{{ optionLabel(opt) }}</span>
+                                    </label>
+                                </div>
+
+                                <div
+                                    v-else-if="field.type === 'checkbox'"
+                                    role="group"
+                                    :aria-label="field.label"
+                                    class="flex flex-col gap-2"
+                                >
+                                    <label
+                                        v-for="(opt, oi) in optionEntries(field)"
+                                        :key="optKey(opt, oi)"
+                                        class="border-border bg-card text-foreground flex cursor-default items-center gap-3 rounded-lg border px-3 py-2.5 text-sm"
+                                    >
+                                        <Checkbox :id="`pv_${field.id}_${oi}`" class="pointer-events-none opacity-80" />
+                                        <img
+                                            v-if="opt.type === 'image' && optionImageUrl(opt)"
+                                            :src="choiceThumb(optionImageUrl(opt))"
+                                            :alt="opt.label"
+                                            class="border-border size-12 shrink-0 rounded-md border object-cover"
+                                        />
+                                        <span>{{ optionLabel(opt) }}</span>
+                                    </label>
+                                </div>
+
+                                <DatePicker
+                                    v-else-if="field.type === 'date'"
+                                    :id="`preview-field-${field.id}`"
+                                    model-value=""
+                                    :required="field.required"
+                                    :aria-label="field.label"
+                                    :placeholder="field.placeholder?.trim() || 'Pilih tanggal'"
+                                    class="text-sm disabled:opacity-100"
+                                />
+
+                                <div v-else-if="field.type === 'rating'" class="space-y-2">
+                                    <div role="group" :aria-label="field.label" class="flex flex-wrap gap-1">
+                                        <button
+                                            v-for="star in ratingStars(field)"
+                                            :key="`${field.id}_${star}`"
+                                            type="button"
+                                            :aria-label="`Pilih ${star} dari ${ratingStars(field).length} bintang`"
+                                            :aria-pressed="(ratingSelection[field.id] ?? 0) >= star"
+                                            class="focus-visible:ring-ring rounded-md p-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                                            @click.stop="ratingSelection[field.id] = star"
                                         >
-                                            {{ metaString(field, 'caption') }}
+                                            <Star
+                                                class="size-6"
+                                                :class="
+                                                    (ratingSelection[field.id] ?? 0) >= star
+                                                        ? 'fill-amber-400 text-amber-500'
+                                                        : 'text-muted-foreground/60'
+                                                "
+                                            />
+                                        </button>
+                                    </div>
+                                    <p class="text-muted-foreground text-xs">
+                                        Skala 1 sampai {{ ratingStars(field).length }}.
+                                    </p>
+                                </div>
+
+                                <div
+                                    v-else-if="field.type === 'image_upload' || field.type === 'file_upload'"
+                                    class="border-border bg-muted/20 flex items-start gap-3 rounded-lg border border-dashed p-4"
+                                >
+                                    <div
+                                        class="bg-background text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-md"
+                                    >
+                                        <ImagePlus
+                                            v-if="field.type === 'image_upload'"
+                                            class="size-4"
+                                            aria-hidden="true"
+                                        />
+                                        <Upload v-else class="size-4" aria-hidden="true" />
+                                    </div>
+                                    <div class="min-w-0 space-y-1">
+                                        <p class="text-foreground text-sm font-medium">
+                                            {{ field.type === 'image_upload' ? 'Unggahan gambar' : 'Unggahan berkas' }}
+                                        </p>
+                                        <p class="text-muted-foreground text-xs leading-relaxed">
+                                            {{ uploadHint(field) || 'Format unggahan mengikuti pengaturan field.' }}
                                         </p>
                                     </div>
+                                </div>
 
-                                    <Card v-else class="border-border rounded-2xl border shadow-xs">
-                                        <CardHeader class="pt-4 pb-2">
-                                            <CardTitle
-                                                class="text-foreground flex items-start gap-1 text-sm font-semibold"
-                                            >
-                                                {{ field.label }}
-                                                <span v-if="field.required" class="text-destructive">*</span>
-                                            </CardTitle>
-                                            <p
-                                                v-if="field.description"
-                                                class="text-muted-foreground text-xs leading-relaxed"
-                                            >
-                                                {{ field.description }}
-                                            </p>
-                                        </CardHeader>
-                                        <CardContent class="pt-0 pb-4">
-                                            <Input
-                                                v-if="
-                                                    ['short_text', 'email', 'phone', 'number', 'time'].includes(
-                                                        field.type
-                                                    )
-                                                "
-                                                :type="
-                                                    field.type === 'short_text'
-                                                        ? 'text'
-                                                        : field.type === 'phone'
-                                                          ? 'tel'
-                                                          : field.type === 'time'
-                                                            ? 'text'
-                                                            : field.type
-                                                "
-                                                :placeholder="field.placeholder ?? ''"
-                                                disabled
-                                                class="pointer-events-none text-sm opacity-90"
-                                                tabindex="-1"
-                                            />
+                                <p v-else class="text-muted-foreground text-sm">
+                                    Tipe field ini belum tersedia di pratinjau: {{ field.type }}
+                                </p>
 
-                                            <Textarea
-                                                v-else-if="field.type === 'long_text'"
-                                                :placeholder="field.placeholder ?? ''"
-                                                rows="4"
-                                                disabled
-                                                class="pointer-events-none resize-none text-sm opacity-90"
-                                                tabindex="-1"
-                                            />
-
-                                            <div v-else-if="field.type === 'dropdown'" class="space-y-2">
-                                                <SimpleSelect
-                                                    model-value=""
-                                                    :options="dropdownOptions(field)"
-                                                    placeholder="Choose an option"
-                                                    disabled
-                                                    class="border-border/80 bg-background/80 h-10 w-full text-xs disabled:opacity-90 sm:text-sm"
-                                                    aria-label="Choose an option"
-                                                />
-                                                <div
-                                                    class="border-border/70 bg-muted/20 space-y-1.5 rounded-xl border p-2"
-                                                >
-                                                    <div
-                                                        v-for="(opt, oi) in optionEntries(field)"
-                                                        :key="`dropdown-preview-${optKey(opt, oi)}`"
-                                                        class="border-border/60 bg-card flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs"
-                                                    >
-                                                        <span>{{ optionLabel(opt) }}</span>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div v-else-if="field.type === 'radio'" class="flex flex-col gap-2">
-                                                <label
-                                                    v-for="(opt, oi) in optionEntries(field)"
-                                                    :key="optKey(opt, oi)"
-                                                    class="border-border text-muted-foreground flex cursor-default items-center gap-2.5 rounded-xl border px-3 py-2 text-sm"
-                                                >
-                                                    <input
-                                                        type="radio"
-                                                        class="accent-primary"
-                                                        disabled
-                                                        :name="`preview_${field.id}`"
-                                                        tabindex="-1"
-                                                    />
-                                                    <div
-                                                        v-if="opt.type === 'image' && optionImageUrl(opt)"
-                                                        class="border-border size-16 shrink-0 overflow-hidden rounded-md border"
-                                                    >
-                                                        <img
-                                                            :src="choiceThumb(optionImageUrl(opt))"
-                                                            alt=""
-                                                            class="size-full object-cover"
-                                                        />
-                                                    </div>
-                                                    <span v-else>{{ optionLabel(opt) }}</span>
-                                                </label>
-                                            </div>
-
-                                            <div v-else-if="field.type === 'checkbox'" class="flex flex-col gap-2">
-                                                <label
-                                                    v-for="(opt, oi) in optionEntries(field)"
-                                                    :key="optKey(opt, oi)"
-                                                    class="border-border flex cursor-default items-center gap-2.5 rounded-xl border px-3 py-2 text-sm"
-                                                >
-                                                    <Checkbox
-                                                        :id="`pv_${field.id}_${oi}`"
-                                                        disabled
-                                                        class="pointer-events-none opacity-80"
-                                                    />
-                                                    <div
-                                                        v-if="opt.type === 'image' && optionImageUrl(opt)"
-                                                        class="border-border size-16 shrink-0 overflow-hidden rounded-md border"
-                                                    >
-                                                        <img
-                                                            :src="choiceThumb(optionImageUrl(opt))"
-                                                            alt=""
-                                                            class="size-full object-cover"
-                                                        />
-                                                    </div>
-                                                    <span v-else>{{ optionLabel(opt) }}</span>
-                                                </label>
-                                            </div>
-
-                                            <DatePicker
-                                                v-else-if="field.type === 'date'"
-                                                model-value=""
-                                                disabled
-                                                placeholder="Tanggal"
-                                                class="text-sm opacity-90"
-                                            />
-
-                                            <div v-else-if="field.type === 'rating'" class="flex flex-col gap-3">
-                                                <div class="flex gap-1.5">
-                                                    <button
-                                                        v-for="star in ratingStars(field)"
-                                                        :key="`${field.id}_${star}`"
-                                                        type="button"
-                                                        class="p-1 transition"
-                                                        @click.stop="ratingSelection[field.id] = star"
-                                                    >
-                                                        <Star
-                                                            class="size-7"
-                                                            :class="
-                                                                (ratingSelection[field.id] ?? 0) >= star
-                                                                    ? 'fill-amber-400 text-amber-400'
-                                                                    : 'text-muted-foreground/40'
-                                                            "
-                                                        />
-                                                    </button>
-                                                </div>
-                                                <p class="text-muted-foreground text-xs">
-                                                    Tap a star to preview the highlight.
-                                                </p>
-                                            </div>
-
-                                            <div
-                                                v-else-if="field.type === 'image_upload'"
-                                                class="border-border bg-muted/25 rounded-xl border border-dashed p-4 text-center"
-                                            >
-                                                <ImagePlus class="text-muted-foreground/35 mx-auto size-8" />
-                                                <p class="text-muted-foreground mt-2 text-xs font-medium">
-                                                    Image upload (preview)
-                                                </p>
-                                                <p class="text-muted-foreground/70 mt-0.5 text-[10px]">
-                                                    {{
-                                                        metaString(field, 'accepts') ||
-                                                        formatDefaultUploadFormats('image_upload')
-                                                    }}
-                                                </p>
-                                            </div>
-
-                                            <div
-                                                v-else-if="field.type === 'file_upload'"
-                                                class="border-border bg-muted/25 rounded-xl border border-dashed p-4 text-center"
-                                            >
-                                                <Upload class="text-muted-foreground/35 mx-auto size-8" />
-                                                <p class="text-muted-foreground mt-2 text-xs font-medium">
-                                                    File upload (preview)
-                                                </p>
-                                                <p class="text-muted-foreground/70 mt-0.5 text-[10px]">
-                                                    {{
-                                                        metaString(field, 'accepts') ||
-                                                        formatDefaultUploadFormats('file_upload')
-                                                    }}
-                                                </p>
-                                            </div>
-
-                                            <p v-else class="text-muted-foreground text-xs">
-                                                Unsupported field type in preview: {{ field.type }}
-                                            </p>
-                                        </CardContent>
-                                    </Card>
-                                </template>
-                            </div>
-
-                            <div
-                                v-if="fieldsSafe.length > 0"
-                                class="border-border flex flex-wrap items-center justify-end gap-3 border-t"
-                                :class="hasFormDescription ? 'mt-8 pt-6' : 'mt-5 pt-5'"
-                            >
-                                <Button variant="outline" type="button" disabled class="opacity-70"> Cancel </Button>
-                                <Button type="button" disabled class="gap-2 opacity-90">
-                                    <Send class="size-4" />
-                                    Submit
-                                </Button>
-                            </div>
-                        </div>
+                                <p v-if="fieldMaxLength(field)" class="text-muted-foreground text-xs">
+                                    Maks. {{ fieldMaxLength(field) }} karakter.
+                                </p>
+                            </section>
+                        </template>
                     </div>
 
-                    <div class="border-border bg-muted/30 shrink-0 border-t px-4 py-3 sm:px-5">
-                        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <p class="text-muted-foreground text-[11px] leading-relaxed">
-                                Preview mode — nothing is saved. Close when you’re happy with the layout.
-                            </p>
-                            <Button
-                                type="button"
-                                class="border-border shrink-0 border shadow-xs"
-                                @click="emit('close')"
-                            >
-                                Done
-                            </Button>
-                        </div>
+                    <div v-if="fieldsSafe.length > 0" class="border-border mt-6 flex justify-end gap-2 border-t pt-5">
+                        <Button variant="outline" type="button" disabled class="h-11">Batal</Button>
+                        <Button type="button" disabled class="h-11">Kirim</Button>
                     </div>
                 </div>
             </div>
-        </Transition>
-    </Teleport>
-</template>
 
-<style scoped>
-.preview-fade-enter-active,
-.preview-fade-leave-active {
-    transition: opacity 0.2s ease;
-}
-.preview-fade-enter-from,
-.preview-fade-leave-to {
-    opacity: 0;
-}
-</style>
+            <footer
+                class="border-border bg-background flex shrink-0 flex-col gap-3 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+            >
+                <p class="text-muted-foreground text-xs leading-relaxed">
+                    Mode pratinjau. Nilai yang dipilih di sini tidak disimpan.
+                </p>
+                <DialogClose as-child>
+                    <Button type="button" class="h-11 shrink-0">Selesai</Button>
+                </DialogClose>
+            </footer>
+        </DialogContent>
+    </Dialog>
+</template>

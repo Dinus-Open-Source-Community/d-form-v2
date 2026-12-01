@@ -5,7 +5,7 @@ import type { InertiaForm } from '@inertiajs/vue3';
 export type TProfileSection = 'identity' | 'security' | 'connections';
 
 /** Provider OAuth yang bisa dihubungkan ke akun. */
-export type TProfileProvider = 'google' | 'github';
+export type TProfileProvider = 'google' | 'github' | 'doscom-sso';
 
 /** Satu baris koneksi provider; seluruh nilainya dihitung server. */
 export interface IProfileConnection {

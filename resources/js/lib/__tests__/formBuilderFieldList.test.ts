@@ -68,26 +68,14 @@ describe('createFormBuilderFieldList', () => {
 
     it('duplicateField menyalin tepat setelah aslinya dengan id/nama baru', () => {
         const store = createStore();
-        const list = createFormBuilderFieldList<ITestField>({
-            store: {
-                read: (): ITestField[] => store.fields,
-                commit: (next: ITestField[]): void => {
-                    store.fields = next;
-                },
-            },
-            createField: createFieldFactory(),
-            decorateDuplicate: (copy: ITestField, original: ITestField): ITestField => ({
-                ...copy,
-                label: `${original.label} (copy)`,
-            }),
-        });
+        const list = createList(store);
 
         const original = list.appendField('dropdown', 'Pilihan');
         const copy = list.duplicateField(original.id);
 
         expect(copy).not.toBeNull();
         expect(store.fields).toHaveLength(2);
-        expect(store.fields[1].label).toBe('Pilihan (copy)');
+        expect(store.fields[1].label).toBe('Pilihan');
         expect(store.fields[1].id).not.toBe(original.id);
         expect(store.fields[1].name).not.toBe(original.name);
         expect(list.duplicateField('tidak-ada')).toBeNull();

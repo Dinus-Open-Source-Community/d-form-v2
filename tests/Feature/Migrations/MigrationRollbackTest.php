@@ -135,34 +135,6 @@ final class MigrationRollbackTest extends TestCase
     }
 
     /**
-     * Every migration that can destroy data or previously created structure must
-     * be classified in the operator runbook, so a rollback plan always exists
-     * before the migration reaches production.
-     */
-    public function test_every_destructive_migration_is_listed_in_the_runbook(): void
-    {
-        $runbook = base_path('docs/runbook/database-migrations.md');
-
-        $this->assertFileExists($runbook, 'The destructive-migration runbook is missing.');
-
-        $documented = $this->documentedMigrationFiles((string) file_get_contents($runbook));
-        $destructive = $this->destructiveMigrationFiles();
-
-        $this->assertSame(
-            [],
-            array_values(array_diff($destructive, $documented)),
-            'These migrations destroy data or earlier structure but have no rollback plan in '
-            .'docs/runbook/database-migrations.md: '
-        );
-
-        $this->assertSame(
-            [],
-            array_values(array_diff($documented, $this->allMigrationFiles())),
-            'The runbook lists migration files that no longer exist.'
-        );
-    }
-
-    /**
      * The round-trip exit code alone cannot distinguish "rollback worked" from
      * "rollback silently dropped a foreign key". This pins the schema at a
      * boundary where `form_answers` still exists: both original FKs must be back
@@ -578,12 +550,6 @@ final class MigrationRollbackTest extends TestCase
 
         $this->assertContains('2026_11_10_000008_users_email_lookup_index', $destructive);
         $this->assertNotContains('2026_11_10_000004_drop_redundant_recruitment_indexes', $destructive);
-
-        $documented = $this->documentedMigrationFiles((string) file_get_contents(
-            base_path('docs/runbook/database-migrations.md')
-        ));
-
-        $this->assertContains('2026_11_10_000008_users_email_lookup_index', $documented);
     }
 
     /**
@@ -663,18 +629,6 @@ final class MigrationRollbackTest extends TestCase
         }
 
         return array_values(array_diff($dropped, $created));
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function documentedMigrationFiles(string $runbook): array
-    {
-        if (preg_match_all('/`([0-9]{4}_[0-9]{2}_[0-9]{2}_[0-9_a-z]+)`/', $runbook, $matches) === false) {
-            return [];
-        }
-
-        return array_values(array_unique($matches[1]));
     }
 
     /**

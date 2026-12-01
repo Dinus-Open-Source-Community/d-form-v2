@@ -6,7 +6,8 @@ import { isTinkerRecord, requireTinkerString } from './support/tinker';
 
 /**
  * Draf hanya boleh ditulis pembuat event (`viewerOwnsEvent`), jadi test draf memakai
- * event milik admin yang login; test 403 memakai `fixtureEvent` (milik user marker).
+ * event milik admin yang login. Non-creator sudah ditolak policy `update` di halaman
+ * create (403), sehingga tidak ada jalur builder tanpa draf.
  */
 interface IAdminOwnedEvent {
     eventId: string;
@@ -93,9 +94,8 @@ function settingsTab(page: Page): Locator {
 }
 
 function saveButton(page: Page): Locator {
-    return page.getByRole('button', { name: 'Save Form' });
+    return page.getByRole('button', { name: 'Simpan & terbitkan' });
 }
-
 
 /** Tambah satu field Short Text dari palette (drag diulang sekali bila drop tidak sampai). */
 async function addShortTextField(page: Page): Promise<void> {
@@ -124,14 +124,14 @@ async function addShortTextField(page: Page): Promise<void> {
 /** Pilih tanggal tutup sampai benar-benar terpasang (popover bisa perlu dibuka ulang). */
 async function pickClosedAt(page: Page): Promise<void> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
-        await page.locator('#create-closed-date').click();
+        await page.locator('#builder-closed-date').click();
 
         const cell = page.locator('[data-reka-calendar-cell-trigger]:not([disabled])').nth(15);
 
         await expect(cell).toBeVisible();
         await cell.click();
 
-        const text = (await page.locator('#create-closed-date').innerText()).trim();
+        const text = (await page.locator('#builder-closed-date').innerText()).trim();
 
         if (text !== '' && !/pilih tanggal/i.test(text)) return;
     }
@@ -140,7 +140,7 @@ async function pickClosedAt(page: Page): Promise<void> {
 }
 
 /**
- * Klik Save Form; bila server menjawab 422 karena tanggal tutup belum terpasang,
+ * Klik simpan; bila server menjawab 422 karena tanggal tutup belum terpasang,
  * pilih tanggal lagi lalu submit ulang (maksimal dua percobaan).
  */
 async function publishWithDateRetry(
@@ -174,7 +174,7 @@ async function fillFormHeader(page: Page, title: string): Promise<void> {
     await page.locator('#f-description').fill('Deskripsi autosave e2e');
 
     await settingsTab(page).click();
-    await expect(page.locator('#create-closed-date')).toBeVisible();
+    await expect(page.locator('#builder-closed-date')).toBeVisible();
     await pickClosedAt(page);
 
     // Draf baru sudah berisi `visible_for: ['public']`, jadi klik hanya bila belum terpilih.
@@ -279,7 +279,7 @@ test.describe('create form: autosave draf + publish', () => {
 
             // Tab pengaturan memuat error tanggal tutup dari bag yang sama.
             await settingsTab(page).click();
-            await expect(page.locator('#create-closed-date')).toBeVisible();
+            await expect(page.locator('#builder-closed-date')).toBeVisible();
 
             const settingsPanel = page.getByRole('tabpanel', { name: 'Pengaturan Form' });
 
@@ -289,7 +289,7 @@ test.describe('create form: autosave draf + publish', () => {
             await page.waitForTimeout(1_500);
             expect(unprocessableCount).toBe(1);
             expect(readForms(owned.eventId).map((row) => row.status)).toEqual(['draft']);
-            await expect(page).toHaveURL(new RegExp(`/admin/events/${owned.eventId}/forms/create$`));
+            await expect(page).toHaveURL(new RegExp(`/admin/events/${owned.eventId}/forms/create(\\?.*)?$`));
 
             // Lengkapi header → publish berhasil.
             await page.getByRole('tab', { name: 'Editor' }).click();
@@ -367,28 +367,16 @@ test.describe('create form: autosave draf + publish', () => {
         }
     });
 
-    test('non-creator: tanpa indikator autosave, simpan manual tetap membuat form', async ({ page, fixtureEvent }) => {
-        // `fixtureEvent` milik user marker → admin yang login bukan pembuat acara → draf 403.
-        const eventId = fixtureEvent.eventId;
+    test('non-creator: halaman create ditolak 403 tanpa merender builder', async ({ page, fixtureEvent }) => {
+        // `fixtureEvent` milik user marker → admin yang login bukan pembuat acara, jadi
+        // policy `update` menolak sebelum builder dirender (tidak ada jalur simpan manual).
+        const response = await page.goto(`/admin/events/${fixtureEvent.eventId}/forms/create`, {
+            waitUntil: 'domcontentloaded',
+        });
 
-        await openCreatePage(page, eventId);
-
-        await expect(page.getByTestId('autosave-unavailable')).toBeVisible();
-        await expect(page.getByTestId('autosave-status')).toHaveCount(0);
-
-        await page.locator('#f-title').fill('Form Simpan Manual');
-        await addShortTextField(page);
-        await fillFormHeader(page, 'Form Simpan Manual');
-
-        await Promise.all([
-            page.waitForURL(new RegExp(`/admin/events/${eventId}/forms/[0-9a-f-]+$`), { timeout: 30_000 }),
-            saveButton(page).click(),
-        ]);
-
-        const forms = readForms(eventId);
-
-        expect(forms).toHaveLength(1);
-        expect(forms[0]?.title).toBe('Form Simpan Manual');
-        expect(forms[0]?.status).toBe('published');
+        expect(response?.status() ?? 0).toBe(403);
+        expect(new URL(page.url()).pathname).toBe(`/admin/events/${fixtureEvent.eventId}/forms/create`);
+        await expect(page.getByText('Akses ditolak')).toBeVisible();
+        await expect(page.getByTestId('builder-shell')).toHaveCount(0);
     });
 });
