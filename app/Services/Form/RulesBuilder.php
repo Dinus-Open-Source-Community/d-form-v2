@@ -3,8 +3,13 @@
 namespace App\Services\Form;
 
 use App\Models\FormField;
+use App\Rules\FormDateRange;
+use App\Rules\FormMultiDate;
+use App\Rules\JakartaDateTime;
 use App\Rules\SafeUploadFile;
 use App\Support\FieldInputPatterns;
+use App\Support\FormFieldTypeMapping;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -12,6 +17,10 @@ use Illuminate\Validation\Rule;
 
 class RulesBuilder
 {
+    private const BIRTH_DATE_TIMEZONE = 'Asia/Jakarta';
+
+    public const DISPLAY_ONLY_BUILDER_TYPES = FormFieldTypeMapping::DISPLAY_ONLY_BUILDER_TYPES;
+
     public const DIRECT_MAP = [
         'min'      => 'min',
         'max'      => 'max',
@@ -21,20 +30,11 @@ class RulesBuilder
         'max_date' => 'before_or_equal',
     ];
 
-    /**
-     *
-     * Builder block types that never produce an answer.
-     * @var list<string>
-     *
-     */
-    public const DISPLAY_ONLY_BUILDER_TYPES = ['heading', 'paragraph', 'divider', 'banner', 'image', 'price'];
-
     /** Field whose validated key must never reach `form_answers.answers`. */
     public static function isDisplayOnlyField(FormField $field): bool
     {
-        $builderType = self::metadataArray($field)['builderType'] ?? null;
-
-        if (is_string($builderType) && in_array($builderType, self::DISPLAY_ONLY_BUILDER_TYPES, true)) {
+        $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field->metadata);
+        if (FormFieldTypeMapping::isDisplayOnlyBuilderType($builderType)) {
             return true;
         }
 
@@ -63,7 +63,7 @@ class RulesBuilder
             $ruleSet = $metadata['rules'] ?? [];
             $inputSubtype = $metadata['type'] ?? null;
             $options = $metadata['options'] ?? null;
-            $builderType = $metadata['builderType'] ?? null;
+            $builderType = FormFieldTypeMapping::builderTypeFromMetadata($metadata);
 
             if (!is_array($ruleSet)) {
                 $ruleSet = [];
@@ -105,6 +105,7 @@ class RulesBuilder
 
             if ($field->input_type === 'selectInput') {
                 $isMultiple = filter_var($metadata['is_multiple'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $isSearchable = filter_var($metadata['searchable'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
                 if ($isMultiple) {
                     $ruleSet['is_multiple'] = true;
@@ -112,17 +113,46 @@ class RulesBuilder
                         $ruleSet['allowed_choices'] = $choices;
                     }
                 }
+
+                if ($isSearchable) {
+                    $ruleSet['searchable_dropdown'] = true;
+                    $ruleSet['allowed_choice_ids'] = self::searchableOptionIds($metadata['optionChoices'] ?? null);
+                    $ruleSet['scalar_guard'] = 'string';
+                }
             }
 
             if (
                 in_array($field->input_type, ['selectInput', 'radio'], true)
                 && self::choicesAreNumeric($choices)
+                && empty($ruleSet['searchable_dropdown'])
             ) {
                 $ruleSet['scalar_guard'] = 'numeric';
             }
 
             if ($field->input_type === 'datePicker') {
                 $ruleSet['scalar_guard'] = 'date';
+
+                if (filter_var($metadata['multiple'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    $ruleSet['multiple_dates'] = true;
+                } elseif (filter_var($metadata['range'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    $ruleSet['date_range'] = true;
+                } elseif (filter_var($metadata['withTime'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                    $ruleSet['datetime_with_offset'] = true;
+                }
+
+                if (($metadata['validationPreset'] ?? null) === 'birth_date') {
+                    $ruleSet['birth_date'] = true;
+                    foreach (['minAge' => 'birth_date_min_age', 'maxAge' => 'birth_date_max_age'] as $key => $ruleKey) {
+                        $age = filter_var(
+                            $metadata[$key] ?? null,
+                            FILTER_VALIDATE_INT,
+                            ['options' => ['min_range' => 0]],
+                        );
+                        if ($age !== false) {
+                            $ruleSet[$ruleKey] = $age;
+                        }
+                    }
+                }
             }
 
             if ($field->input_type === 'input' && $inputSubtype === 'number') {
@@ -171,7 +201,7 @@ class RulesBuilder
      * untuk select/number numerik, `date` untuk datePicker). Default aman
      * untuk jawaban user; `false` hanya untuk caller yang memang butuh
      * rules mentah (mis. payload non-jawaban).
-     * @return array<string, array<int, string|Closure|\App\Rules\SafeUploadFile|\Illuminate\Validation\Rules\In>>
+     * @return array<string, array<int, string|Closure|FormDateRange|FormMultiDate|JakartaDateTime|SafeUploadFile|\Illuminate\Validation\Rules\In>>
      *
      */
     public static function build(array $customRules, bool $requireScalarString = true): array
@@ -194,6 +224,31 @@ class RulesBuilder
                 continue;
             }
 
+            if (! empty($rules['multiple_dates'])) {
+                $minimumCount = is_numeric($rules['min'] ?? null) ? (int) $rules['min'] : null;
+                $maximumCount = is_numeric($rules['max'] ?? null) ? (int) $rules['max'] : null;
+                $mappedRules[] = $isRequired || ($minimumCount !== null && $minimumCount > 0)
+                    ? 'required'
+                    : 'nullable';
+                $mappedRules[] = 'array';
+
+                if ($minimumCount !== null) {
+                    $mappedRules[] = "min:{$minimumCount}";
+                }
+
+                if ($maximumCount !== null) {
+                    $mappedRules[] = "max:{$maximumCount}";
+                }
+
+                $mappedRules[] = new FormMultiDate(
+                    is_string($rules['min_date'] ?? null) ? $rules['min_date'] : null,
+                    is_string($rules['max_date'] ?? null) ? $rules['max_date'] : null,
+                );
+                $laravelRules[$fieldName] = $mappedRules;
+
+                continue;
+            }
+
             if ($isMultiple) {
                 $mappedRules[] = $isRequired ? 'required' : 'nullable';
                 $mappedRules[] = 'array';
@@ -213,6 +268,33 @@ class RulesBuilder
                 continue;
             }
 
+            if (! empty($rules['searchable_dropdown'])) {
+                $mappedRules[] = $isRequired ? 'required' : 'nullable';
+                if ($requireScalarString) {
+                    $mappedRules[] = 'string';
+                }
+                $optionIds = is_array($rules['allowed_choice_ids'] ?? null)
+                    ? $rules['allowed_choice_ids']
+                    : [];
+                $mappedRules[] = Rule::in($optionIds);
+                $laravelRules[$fieldName] = $mappedRules;
+
+                continue;
+            }
+
+            if (! empty($rules['date_range'])) {
+                $mappedRules = [
+                    $isRequired ? 'required' : 'nullable',
+                    new FormDateRange(
+                        is_string($rules['min_date'] ?? null) ? $rules['min_date'] : null,
+                        is_string($rules['max_date'] ?? null) ? $rules['max_date'] : null,
+                    ),
+                ];
+                $laravelRules[$fieldName] = $mappedRules;
+
+                continue;
+            }
+
             if ($isRequired) {
                 $mappedRules[] = 'required';
             } else {
@@ -221,6 +303,15 @@ class RulesBuilder
 
             if ($requireScalarString) {
                 $mappedRules[] = self::scalarGuardRule($rules);
+            }
+
+            if (!empty($rules['birth_date'])) {
+                $mappedRules[] = 'date_format:Y-m-d';
+                $mappedRules[] = self::birthDateRule($rules);
+            }
+
+            if (! empty($rules['datetime_with_offset'])) {
+                $mappedRules[] = new JakartaDateTime();
             }
 
             foreach (self::DIRECT_MAP as $customKey => $laravelKey) {
@@ -401,6 +492,43 @@ class RulesBuilder
         };
     }
 
+    /**
+     * Validates a birth date and computes age using the Jakarta calendar date.
+     *
+     * @param array<string, mixed> $rules
+     */
+    private static function birthDateRule(array $rules): Closure
+    {
+        return static function (string $attribute, mixed $value, Closure $fail) use ($rules): void {
+            if (!is_string($value)) {
+                return;
+            }
+
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, self::BIRTH_DATE_TIMEZONE);
+            if ($date === false || $date->format('Y-m-d') !== $value) {
+                return;
+            }
+
+            $today = CarbonImmutable::now(self::BIRTH_DATE_TIMEZONE)->startOfDay();
+            if ($date->greaterThan($today)) {
+                $fail('Tanggal lahir tidak boleh berada di masa depan.');
+
+                return;
+            }
+
+            $age = $date->diff($today)->y;
+            $minimumAge = $rules['birth_date_min_age'] ?? null;
+            if (is_int($minimumAge) && $age < $minimumAge) {
+                $fail("Umur minimal untuk tanggal lahir ini adalah {$minimumAge} tahun.");
+            }
+
+            $maximumAge = $rules['birth_date_max_age'] ?? null;
+            if (is_int($maximumAge) && $age > $maximumAge) {
+                $fail("Umur maksimal untuk tanggal lahir ini adalah {$maximumAge} tahun.");
+            }
+        };
+    }
+
     private static function formatSizeLimit(int $kilobytes): string
     {
         return intdiv($kilobytes, 1024).' MB';
@@ -458,6 +586,32 @@ class RulesBuilder
         }
 
         return $choices;
+    }
+
+    /**
+     * Extracts stable option identifiers from a static searchable dropdown list.
+     *
+     * @return list<string>
+     */
+    private static function searchableOptionIds(mixed $optionChoices): array
+    {
+        if (! is_array($optionChoices) || ! array_is_list($optionChoices)) {
+            return [];
+        }
+
+        $optionIds = [];
+        foreach ($optionChoices as $choice) {
+            if (! is_array($choice) || ! is_string($choice['id'] ?? null)) {
+                continue;
+            }
+
+            $optionId = trim($choice['id']);
+            if ($optionId !== '' && ! in_array($optionId, $optionIds, true)) {
+                $optionIds[] = $optionId;
+            }
+        }
+
+        return $optionIds;
     }
 
     /**

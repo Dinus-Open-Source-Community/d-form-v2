@@ -12,11 +12,19 @@ export interface IFixtureFieldRequest {
     required: boolean;
 }
 
+export interface IFixtureTeamMemberRequest {
+    name: string;
+    status: 'accepted' | 'pending' | 'rejected' | 'expired';
+}
+
 export interface IFixtureFormRequest {
     title: string;
     fields: IFixtureFieldRequest[];
     submissions: number;
     purpose?: 'registration' | 'answer_collection' | 'feedback' | 'd_kelas' | 'other';
+    registrationMode?: 'single' | 'bundle' | 'team';
+    /** Anggota tim dengan status undangan tertentu; ketua memakai baris submission pemilik. */
+    teamMembers?: IFixtureTeamMemberRequest[];
 }
 
 /** Jawaban `review_status=accepted` ber-marker yang ditulis fixture untuk form tertentu. */
@@ -41,6 +49,7 @@ export interface IFixtureFormResult {
     formId: string;
     fieldIds: string[];
     submissionIds: string[];
+    teamMemberSubmissionIds: string[];
 }
 
 export interface IFixtureCommandResult {
@@ -169,9 +178,23 @@ export function cleanupOwnerFixture(identity: IOwnerIdentity): void {
 
 /** Run the single fixture-writing command and parse its JSON result. */
 export function runFixtureCommand(request: IFixtureRequest): IFixtureCommandResult {
-    const output = runArtisanWithInput(['e2e:fixture', `--marker=${request.marker}`], JSON.stringify(request));
+    const output = runArtisanWithInput(
+        ['e2e:fixture', `--marker=${request.marker}`],
+        JSON.stringify({ ...request, forms: request.forms.map(serializeFormRequest) })
+    );
 
     return JSON.parse(output) as IFixtureCommandResult;
+}
+
+/** Terjemahkan field form camelCase spec ke kunci payload command yang snake_case. */
+function serializeFormRequest(form: IFixtureFormRequest): Record<string, unknown> {
+    const { registrationMode, teamMembers, ...rest } = form;
+
+    return {
+        ...rest,
+        ...(registrationMode !== undefined ? { registration_mode: registrationMode } : {}),
+        ...(teamMembers !== undefined ? { team_members: teamMembers } : {}),
+    };
 }
 
 export function countFixtureRows(marker: string): IFixtureRowCounts {

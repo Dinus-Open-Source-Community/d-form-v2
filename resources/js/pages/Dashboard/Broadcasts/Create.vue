@@ -87,8 +87,7 @@ function submit(): void {
 
                 <div class="grid gap-2">
                     <Label for="event_id"
-                        >Event context (untuk <code v-pre>{{ event_name }}</code
-                        >) — opsional</Label
+                        >Event context (untuk <code v-pre>{{ event_name }}</code>) — opsional</Label
                     >
                     <select
                         id="event_id"

@@ -309,6 +309,33 @@ class FormBuilderHttpTest extends TestCase
         $this->assertDatabaseCount('form_fields', 0);
     }
 
+    public function test_unknown_builder_type_is_rejected_without_writing(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        $event = Event::factory()->create();
+        $form = Form::factory()->create(['event_id' => $event->id]);
+
+        $this->actingAs($admin)
+            ->postJson($this->fieldSavePath($event, $form), [
+                'fields' => [[
+                    'label' => 'Unsupported',
+                    'type' => 'input',
+                    'name' => 'unsupported',
+                    'order' => 1,
+                    'metadata' => [
+                        'type' => 'text',
+                        'builderType' => 'unknown_builder_type',
+                        'rules' => [],
+                    ],
+                ]],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['fields.0.metadata.builderType']);
+
+        $this->assertDatabaseCount('form_fields', 0);
+    }
+
     public function test_unexpected_database_failure_returns_json_500_with_request_id(): void
     {
         $admin = User::factory()->create();

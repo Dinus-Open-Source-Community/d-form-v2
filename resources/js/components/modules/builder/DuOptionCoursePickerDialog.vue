@@ -61,8 +61,7 @@ function choose(course: IDuCourseOption): void {
             <DialogHeader>
                 <DialogTitle class="font-display text-lg font-bold tracking-[-0.02em]">Pilih course DU</DialogTitle>
                 <DialogDescription class="text-muted-foreground text-sm">
-                    Untuk opsi <span class="text-foreground font-medium">{{ props.optionValue }}</span
-                    >.
+                    Untuk opsi <span class="text-foreground font-medium">{{ props.optionValue }}</span>.
                 </DialogDescription>
             </DialogHeader>
 

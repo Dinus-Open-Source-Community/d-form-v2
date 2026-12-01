@@ -1254,8 +1254,9 @@ const defaultTab = computed(() => {
                                         />
                                     </dd>
                                     <dd class="w-14 shrink-0 text-right text-sm tabular-nums">
-                                        <span class="font-semibold">{{ application.evaluation.speaking_score }}</span
-                                        ><span class="text-muted-foreground">/10</span>
+                                        <span class="font-semibold">{{
+                                            application.evaluation.speaking_score
+                                        }}</span><span class="text-muted-foreground">/10</span>
                                     </dd>
                                 </div>
                                 <div class="flex items-center gap-3 py-2">
@@ -1270,8 +1271,9 @@ const defaultTab = computed(() => {
                                         />
                                     </dd>
                                     <dd class="w-14 shrink-0 text-right text-sm tabular-nums">
-                                        <span class="font-semibold">{{ application.evaluation.technical_score }}</span
-                                        ><span class="text-muted-foreground">/10</span>
+                                        <span class="font-semibold">{{
+                                            application.evaluation.technical_score
+                                        }}</span><span class="text-muted-foreground">/10</span>
                                     </dd>
                                 </div>
                                 <div class="flex items-center gap-3 py-2">
@@ -1286,8 +1288,9 @@ const defaultTab = computed(() => {
                                         />
                                     </dd>
                                     <dd class="w-14 shrink-0 text-right text-sm tabular-nums">
-                                        <span class="font-semibold">{{ application.evaluation.attitude_score }}</span
-                                        ><span class="text-muted-foreground">/10</span>
+                                        <span class="font-semibold">{{
+                                            application.evaluation.attitude_score
+                                        }}</span><span class="text-muted-foreground">/10</span>
                                     </dd>
                                 </div>
                             </dl>
@@ -1385,8 +1388,7 @@ const defaultTab = computed(() => {
                                     <dd class="w-14 shrink-0 text-right text-sm tabular-nums">
                                         <span class="font-semibold">{{
                                             application.evaluations.secondary.speaking_score
-                                        }}</span
-                                        ><span class="text-muted-foreground">/10</span>
+                                        }}</span><span class="text-muted-foreground">/10</span>
                                     </dd>
                                 </div>
                                 <div class="flex items-center gap-3 py-2">
@@ -1405,8 +1407,7 @@ const defaultTab = computed(() => {
                                     <dd class="w-14 shrink-0 text-right text-sm tabular-nums">
                                         <span class="font-semibold">{{
                                             application.evaluations.secondary.technical_score
-                                        }}</span
-                                        ><span class="text-muted-foreground">/10</span>
+                                        }}</span><span class="text-muted-foreground">/10</span>
                                     </dd>
                                 </div>
                                 <div class="flex items-center gap-3 py-2">
@@ -1425,8 +1426,7 @@ const defaultTab = computed(() => {
                                     <dd class="w-14 shrink-0 text-right text-sm tabular-nums">
                                         <span class="font-semibold">{{
                                             application.evaluations.secondary.attitude_score
-                                        }}</span
-                                        ><span class="text-muted-foreground">/10</span>
+                                        }}</span><span class="text-muted-foreground">/10</span>
                                     </dd>
                                 </div>
                             </dl>
