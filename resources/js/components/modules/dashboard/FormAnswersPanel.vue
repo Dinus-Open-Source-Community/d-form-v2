@@ -3,14 +3,15 @@ import { computed, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { currentOrigin } from '@/adapters/browser/navigation';
 import { onDocumentEvent } from '@/adapters/browser/domEvents';
-import { matchesMediaQuery } from '@/adapters/browser/mediaQuery';
 import { readFieldMetadata, readMetaText, readMetadataBag } from '@/lib/formFieldMetadata';
 import {
     answerPreview,
     formSubmissionReviewActionLabel,
     formSubmissionReviewIsPending,
     humanizeSubmissionKey,
+    submissionInvitationBadge,
     submissionReviewBadge,
+    submissionRowLocked,
 } from '@/lib/formSubmissionsUi';
 import { duIssuanceBadge } from '@/lib/duSubmissionUi';
 import { formatDateTime } from '@/lib/dateTime';
@@ -71,6 +72,8 @@ const props = withDefaults(
         hasSubmissions?: boolean;
         /** Katalog course DU aktif untuk drawer jawaban; kosong untuk form tanpa integrasi DU. */
         duCatalog?: IDuCourseOption[];
+        /** True untuk form mode tim: tampilkan kolom status undangan anggota. */
+        invitationStatusVisible?: boolean;
     }>(),
     {
         submissions: () => [],
@@ -79,22 +82,20 @@ const props = withDefaults(
         bulkSelectableLimit: 0,
         hasSubmissions: false,
         duCatalog: () => [],
+        invitationStatusVisible: false,
     }
 );
 
 /** Status buka menu Export di tab jawaban; dikendalikan eksplisit dari trigger native. */
 const isExportMenuOpen = ref(false);
-/** Di layar sempit trigger Export ada di kiri header, jadi menu rata kiri agar tidak terpotong. */
-const exportMenuAlign = ref<'start' | 'end'>('end');
 const exportTriggerRef = ref<InstanceType<typeof Button> | null>(null);
 
-/** Buka/tutup menu Export; perataan dipilih saat dibuka sesuai lebar layar. */
+/** Buka/tutup menu Export. */
 function toggleExportMenu(): void {
     if (isExportMenuOpen.value) {
         isExportMenuOpen.value = false;
         return;
     }
-    exportMenuAlign.value = matchesMediaQuery('(min-width: 768px)') ? 'end' : 'start';
     isExportMenuOpen.value = true;
 }
 
@@ -268,6 +269,7 @@ const answersTableColspan = computed<number>(() => {
     if (bulkReviewEnabled.value) count += 1;
     if (props.referralEnabled) count += 1;
     if (duColumnVisible.value) count += 1;
+    if (props.invitationStatusVisible) count += 1;
 
     return count + tableAnswerKeys.value.length;
 });
@@ -403,13 +405,14 @@ function isRowInteractiveTarget(target: EventTarget | null): boolean {
 }
 
 function onSubmissionRowClick(event: MouseEvent, submission: IFormSubmission): void {
-    if (isRowInteractiveTarget(event.target)) return;
+    if (submissionRowLocked(submission) || isRowInteractiveTarget(event.target)) return;
     openSubmissionDetail(submission);
 }
 
 function onSubmissionRowKeydown(event: KeyboardEvent, submission: IFormSubmission): void {
     if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
     event.preventDefault();
+    if (submissionRowLocked(submission)) return;
     openSubmissionDetail(submission);
 }
 
@@ -476,12 +479,7 @@ function rejectLabel(submission: IFormSubmission): string {
                         <Download class="size-4 shrink-0" aria-hidden="true" />
                         Export
                     </Button>
-                    <DropdownMenuContent
-                        :align="exportMenuAlign"
-                        :side-offset="4"
-                        :reference="exportTriggerElement"
-                        class="w-60"
-                    >
+                    <DropdownMenuContent align="end" :side-offset="4" :reference="exportTriggerElement" class="w-60">
                         <DropdownMenuItem as-child>
                             <a
                                 :href="props.exportUrls.zip"
@@ -511,9 +509,11 @@ function rejectLabel(submission: IFormSubmission): string {
 
         <div
             v-if="bulkReviewEnabled && selectedCount > 0"
-            class="border-border/60 bg-primary/[0.04] flex flex-col gap-3 border-b px-4 py-3 sm:flex-row sm:items-center sm:px-5"
+            class="border-border/60 bg-primary/[0.04] flex flex-wrap items-center gap-2 border-b px-4 py-3 sm:flex-nowrap sm:gap-3 sm:px-5"
         >
-            <span class="text-muted-foreground mr-auto text-sm font-medium tabular-nums sm:mr-1">
+            <span
+                class="text-muted-foreground mr-auto basis-full text-sm font-medium tabular-nums sm:mr-1 sm:basis-auto"
+            >
                 {{ selectedCount }} dipilih
             </span>
             <Button
@@ -615,6 +615,12 @@ function rejectLabel(submission: IFormSubmission): string {
                             Status review
                         </TableHead>
                         <TableHead
+                            v-if="props.invitationStatusVisible"
+                            class="text-muted-foreground h-10 w-[132px] px-4 text-[10px] font-semibold tracking-[0.14em] uppercase"
+                        >
+                            Status undangan
+                        </TableHead>
+                        <TableHead
                             v-if="props.referralEnabled"
                             class="text-muted-foreground h-10 w-[176px] px-4 text-center text-[10px] font-semibold tracking-[0.14em] uppercase"
                         >
@@ -666,9 +672,16 @@ function rejectLabel(submission: IFormSubmission): string {
                         <TableRow
                             v-for="(submission, index) in submissionRows"
                             :key="submission.id"
-                            :tabindex="0"
-                            :aria-label="`Lihat detail jawaban dari ${submission.user?.name ?? 'pengirim'}`"
-                            class="group border-border/60 hover:bg-muted/40 focus-visible:ring-ring/70 cursor-pointer border-b transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                            :tabindex="submissionRowLocked(submission) ? -1 : 0"
+                            :aria-label="
+                                submissionRowLocked(submission)
+                                    ? undefined
+                                    : `Lihat detail jawaban dari ${submission.user?.name ?? 'pengirim'}`
+                            "
+                            :class="[
+                                'group border-border/60 focus-visible:ring-ring/70 border-b transition-colors focus-visible:ring-2 focus-visible:outline-none',
+                                submissionRowLocked(submission) ? 'cursor-default' : 'hover:bg-muted/40 cursor-pointer',
+                            ]"
                             @click="onSubmissionRowClick($event, submission)"
                             @keydown="onSubmissionRowKeydown($event, submission)"
                         >
@@ -707,6 +720,19 @@ function rejectLabel(submission: IFormSubmission): string {
                                 >
                                     {{ submissionReviewBadge(submission.review_status).label }}
                                 </Badge>
+                            </TableCell>
+                            <TableCell v-if="props.invitationStatusVisible" class="px-4 py-2">
+                                <Badge
+                                    v-if="submissionInvitationBadge(submission)"
+                                    variant="outline"
+                                    :class="[
+                                        'font-medium whitespace-nowrap',
+                                        submissionInvitationBadge(submission)?.class,
+                                    ]"
+                                >
+                                    {{ submissionInvitationBadge(submission)?.label }}
+                                </Badge>
+                                <span v-else class="text-muted-foreground/70 text-xs">—</span>
                             </TableCell>
                             <TableCell v-if="props.referralEnabled" class="px-4 py-2.5 text-center">
                                 <span
@@ -791,7 +817,10 @@ function rejectLabel(submission: IFormSubmission): string {
                                 >
                             </TableCell>
                             <TableCell class="border-border/60 px-1.5 py-2 text-center whitespace-nowrap">
-                                <div class="flex items-center justify-center gap-0.5">
+                                <div
+                                    v-if="!submissionRowLocked(submission)"
+                                    class="flex items-center justify-center gap-0.5"
+                                >
                                     <Button
                                         v-if="formSubmissionReviewIsPending(submission)"
                                         type="button"
@@ -833,6 +862,7 @@ function rejectLabel(submission: IFormSubmission): string {
                                         <Eye class="size-4" aria-hidden="true" />
                                     </Button>
                                 </div>
+                                <span v-else class="text-muted-foreground/70 text-xs">—</span>
                             </TableCell>
                         </TableRow>
                     </template>
@@ -855,7 +885,10 @@ function rejectLabel(submission: IFormSubmission): string {
             </EmptyState>
         </div>
 
-        <div v-if="submissionRows.length > 0" class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3 md:hidden">
+        <div
+            v-if="submissionRows.length > 0"
+            class="flex min-h-0 flex-1 scrollbar-none flex-col gap-4 overflow-y-auto p-3 md:hidden"
+        >
             <div
                 v-if="bulkReviewEnabled"
                 class="border-border/60 bg-muted/20 flex items-center gap-2 rounded-lg border px-3 py-2"
@@ -871,6 +904,7 @@ function rejectLabel(submission: IFormSubmission): string {
                 :submissions="submissionRows"
                 :selected-submission-ids="selectedSubmissionIds"
                 :selectable="bulkReviewEnabled"
+                :invitation-status-visible="props.invitationStatusVisible"
                 @detail="openSubmissionDetail"
                 @select="setSubmissionSelection"
             />

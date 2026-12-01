@@ -104,8 +104,7 @@ function cancelRecovery(): void {
             <p class="text-muted-foreground mt-1 text-xs font-medium">{{ stepLabel }}</p>
             <p class="text-muted-foreground mt-2 text-sm break-words">
                 Kode 6 angka kami kirim ke
-                <span class="text-foreground font-medium">{{ email }}</span
-                >.
+                <span class="text-foreground font-medium">{{ email }}</span>.
             </p>
         </div>
 
