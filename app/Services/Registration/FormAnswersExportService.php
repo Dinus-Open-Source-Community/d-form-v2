@@ -50,7 +50,6 @@ final class FormAnswersExportService
         return FormAnswer::query()
             ->with(['user:id,name,email'])
             ->where('form_id', $form->id)
-            ->whereListedForOrganizerParticipantRoster()
             ->orderBy('created_at')
             ->orderBy('id');
     }

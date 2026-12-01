@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Dashboard\User;
 use App\Enums\MemberConfirmationStatus;
 use App\Enums\RegistrationRole;
 use App\Http\Controllers\Controller;
-use App\Jobs\DeleteDeclinedInvitationMemberSubmissionJob;
 use App\Jobs\SendInviteeInvitationDeclinedNoticeJob;
 use App\Jobs\SendRegistrationConfirmationJob;
 use App\Jobs\SendTeamInvitationLeaderNoticeJob;
@@ -137,6 +136,8 @@ class TeamInvitationController extends Controller
 
         if ($data['invitation_decision'] === 'reject') {
             $before = $answer->replicate();
+            // Baris rejected dipertahankan agar status undangan tampil di daftar admin;
+            // cek duplikat sudah mengecualikan anggota rejected, jadi pendaftaran ulang tetap boleh.
             $answer->forceFill([
                 'member_confirmation_status' => MemberConfirmationStatus::Rejected,
             ])->save();
@@ -147,7 +148,6 @@ class TeamInvitationController extends Controller
             Bus::chain([
                 new SendInviteeInvitationDeclinedNoticeJob($answerId),
                 new SendTeamInvitationLeaderNoticeJob($answerId, 'rejected', $declineReasonForEmail),
-                new DeleteDeclinedInvitationMemberSubmissionJob($answerId),
             ])->dispatch();
 
             Inertia::flash('toast', [

@@ -34,35 +34,43 @@ function selectReferral(value: TSubmissionReferralFilter, current: TSubmissionRe
 
 <template>
     <div class="border-border/70 flex flex-col gap-3 border-b px-4 py-2.5 sm:flex-row sm:items-center sm:gap-3 sm:px-5">
-        <div class="relative w-full shrink-0 sm:w-64">
-            <label for="form-answer-search" class="sr-only">Cari jawaban</label>
-            <Search
-                class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-                aria-hidden="true"
-            />
-            <Input
-                id="form-answer-search"
-                :model-value="search"
-                type="search"
-                placeholder="Cari nama, email, atau kode"
-                autocomplete="off"
-                class="pr-12 pl-9 sm:pr-9 [&::-webkit-search-cancel-button]:hidden"
-                @update:model-value="emit('update:search', String($event))"
-            />
-            <button
-                v-if="search !== ''"
-                type="button"
-                class="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 flex size-[44px] -translate-y-1/2 items-center justify-center rounded-md transition-colors sm:size-7"
-                aria-label="Bersihkan pencarian"
-                @click="emit('update:search', '')"
-            >
-                <X class="size-4" aria-hidden="true" />
-            </button>
+        <!-- Mobile: pencarian dan aksi berbagi satu baris. Desktop: `sm:contents` membubarkan wrapper, `sm:order-*` mengembalikan aksi ke ujung kanan. -->
+        <div class="flex min-w-0 items-center gap-2 sm:contents">
+            <div class="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
+                <label for="form-answer-search" class="sr-only">Cari jawaban</label>
+                <Search
+                    class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+                    aria-hidden="true"
+                />
+                <Input
+                    id="form-answer-search"
+                    :model-value="search"
+                    type="search"
+                    placeholder="Cari nama / kode"
+                    autocomplete="off"
+                    :class="search === '' ? 'pr-3 sm:pr-9' : 'pr-12 sm:pr-9'"
+                    class="pl-9 [&::-webkit-search-cancel-button]:hidden"
+                    @update:model-value="emit('update:search', String($event))"
+                />
+                <button
+                    v-if="search !== ''"
+                    type="button"
+                    class="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 flex size-[44px] -translate-y-1/2 items-center justify-center rounded-md transition-colors sm:size-7"
+                    aria-label="Bersihkan pencarian"
+                    @click="emit('update:search', '')"
+                >
+                    <X class="size-4" aria-hidden="true" />
+                </button>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-2 empty:hidden sm:order-3">
+                <slot name="actions" />
+            </div>
         </div>
 
         <!-- Satu baris chip yang menggeser horizontal di layar sempit, membungkus di layar lebar. -->
         <div
-            class="-mx-1 flex min-w-0 flex-1 scrollbar-none items-center gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+            class="-mx-1 flex min-w-0 flex-1 scrollbar-none items-center gap-2 overflow-x-auto px-1 sm:order-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
         >
             <div class="flex shrink-0 items-center gap-2" role="group" aria-label="Filter status review">
                 <ChipToggle
@@ -96,10 +104,6 @@ function selectReferral(value: TSubmissionReferralFilter, current: TSubmissionRe
             >
                 Hapus filter
             </button>
-        </div>
-
-        <div class="flex shrink-0 items-center gap-2 self-end empty:hidden sm:self-auto">
-            <slot name="actions" />
         </div>
     </div>
 </template>

@@ -1134,7 +1134,11 @@ class FormRegistrationTest extends TestCase
             ])
             ->assertRedirect(route('dashboard.user.events.show', ['event_segment' => $event->slug], false));
 
-        $this->assertDatabaseMissing('form_answers', ['id' => $memberRowId]);
+        $this->assertDatabaseHas('form_answers', [
+            'id' => $memberRowId,
+            'member_confirmation_status' => MemberConfirmationStatus::Rejected->value,
+            'is_active' => null,
+        ]);
 
         $this->actingAs($member)
             ->get(route('dashboard.user.events.show', ['event_segment' => $event->slug], false))
@@ -1625,7 +1629,7 @@ class FormRegistrationTest extends TestCase
             );
     }
 
-    public function test_submissions_list_excludes_team_member_until_invitation_accepted(): void
+    public function test_submissions_list_includes_team_member_until_invitation_accepted(): void
     {
         $admin  = $this->admin();
         $event  = $this->openEvent();
@@ -1650,6 +1654,7 @@ class FormRegistrationTest extends TestCase
             'invitation_token' => 'tok-submission-hide',
             'invitation_expired_at' => now()->addDays(7),
             'answers' => ['full_name' => 'Member Pending'],
+            'created_at' => now()->addMinute(),
         ]);
 
         $this->actingAs($admin)->get($this->submissionsPath($event, $form))
@@ -1667,8 +1672,11 @@ class FormRegistrationTest extends TestCase
             ->assertInertia(
                 fn ($page) => $page
                     ->component('Dashboard/Events/Forms/Show')
-                    ->has('submissions', 1)
-                    ->where('submissions.0.user.email', $leader->email)
+                    ->has('submissions', 2)
+                    ->where('submissionsCount', 2)
+                    ->where('submissions.0.user.email', $member->email)
+                    ->where('submissions.0.member_confirmation_status', MemberConfirmationStatus::Pending->value)
+                    ->where('submissions.1.user.email', $leader->email)
             );
     }
 
@@ -2659,7 +2667,11 @@ class FormRegistrationTest extends TestCase
              ])
              ->assertRedirect(route('dashboard.user.events.show', ['event_segment' => $event->slug], false));
 
-        $this->assertDatabaseMissing('form_answers', ['id' => $memberSubmission->id]);
+        $this->assertDatabaseHas('form_answers', [
+            'id' => $memberSubmission->id,
+            'member_confirmation_status' => MemberConfirmationStatus::Rejected->value,
+            'is_active' => null,
+        ]);
 
         $this->actingAs($memberUser)
              ->get($this->fillPath($event, $singleForm))
