@@ -57,6 +57,7 @@ final class TeamRegistrationSubmitter
     /**
      *
      * @param  list<User>  $memberUsers
+     * @param  list<string>  $consentFieldNames
      * @return array{leader: FormAnswer, members: list<FormAnswer>}
      *
      */
@@ -67,6 +68,7 @@ final class TeamRegistrationSubmitter
         array $answers,
         array $memberUsers,
         bool $adminExemptFromQuota,
+        array $consentFieldNames = [],
     ): array {
         $teamSize = self::resolveTeamSize($form);
         if ($teamSize < 2) {
@@ -76,6 +78,9 @@ final class TeamRegistrationSubmitter
         }
 
         $memberAnswers = json_decode(json_encode($answers, JSON_THROW_ON_ERROR), true);
+        foreach ($consentFieldNames as $fieldName) {
+            unset($memberAnswers[$fieldName]);
+        }
 
         return DB::transaction(function () use (
             $form,

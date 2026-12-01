@@ -142,6 +142,9 @@ final class FormFieldsRequestValidation
             'fields.*.metadata.minAge' => 'nullable|integer|min:0',
             'fields.*.metadata.maxAge' => 'nullable|integer|min:0',
             'fields.*.metadata.optionChoices' => 'nullable|array',
+            'fields.*.metadata.policyVersion' => 'nullable|string|max:100',
+            'fields.*.metadata.policyUrl' => ['nullable', 'string', 'url:http,https', 'max:2048'],
+            'fields.*.metadata.policyText' => 'nullable|string',
             // Integrasi redeem DU pada field kelas: flag, peta opsi→course, dan
             // subset course sistem memakai metadata, bukan kolom baru.
             'fields.*.metadata.du_redeem_enabled' => 'nullable|boolean',
@@ -315,6 +318,11 @@ final class FormFieldsRequestValidation
                 return;
             }
 
+            $formMetadata = $form?->metadata;
+            $registrationMode = is_array($formMetadata)
+                ? strtolower((string) ($formMetadata['registration_mode'] ?? ''))
+                : '';
+
             foreach ($fields as $index => $field) {
                 if (!is_array($field)) {
                     continue;
@@ -331,6 +339,39 @@ final class FormFieldsRequestValidation
                 $metadata = $field['metadata'] ?? null;
                 if (is_array($metadata)) {
                     $builderType = FormFieldTypeMapping::builderTypeFromMetadata($metadata);
+                    if ($builderType === 'consent') {
+                        if (($field['type'] ?? null) !== 'checkbox') {
+                            $validator->errors()->add(
+                                "fields.{$index}.type",
+                                'Consent fields must use the checkbox API type.'
+                            );
+                        }
+
+                        foreach (['policyVersion', 'policyText'] as $requiredPolicyValue) {
+                            $value = $metadata[$requiredPolicyValue] ?? null;
+                            if (! is_string($value) || trim($value) === '') {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.{$requiredPolicyValue}",
+                                    'Consent fields must define a non-empty policy version and text.'
+                                );
+                            }
+                        }
+
+                        if ($registrationMode === 'team' && ! filter_var($field['is_append'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                            $validator->errors()->add(
+                                "fields.{$index}.is_append",
+                                'Consent fields in team forms must be answered by each participant.'
+                            );
+                        }
+
+                        if ($registrationMode === 'bundle' && ! filter_var($metadata['duplicatable'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.duplicatable",
+                                'Consent fields in bundle forms must be answered by each participant.'
+                            );
+                        }
+                    }
+
                     $fieldRules = $metadata['rules'] ?? null;
                     $fieldFormat = is_array($fieldRules) ? ($fieldRules['format'] ?? null) : null;
                     if (
@@ -597,6 +638,9 @@ final class FormFieldsRequestValidation
                 if ($type === 'radio' || $type === 'checkbox') {
                     $meta = $field['metadata'] ?? [];
                     if (!is_array($meta)) {
+                        continue;
+                    }
+                    if (FormFieldTypeMapping::builderTypeFromMetadata($meta) === 'consent') {
                         continue;
                     }
                     $rules = $meta['rules'] ?? [];

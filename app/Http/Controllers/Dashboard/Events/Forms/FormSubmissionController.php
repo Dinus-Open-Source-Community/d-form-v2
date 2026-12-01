@@ -19,6 +19,7 @@ use App\Services\Registration\BundleRegistrationSubmitter;
 use App\Services\Registration\EventRegistrationCounter;
 use App\Services\Registration\FormAnswerWriter;
 use App\Services\Registration\FormAnswerFileStorage;
+use App\Services\Registration\FormAnswerInputMapper;
 use App\Services\Registration\FormSubmissionContext;
 use App\Services\Registration\FormSubmissionOrchestrator;
 use App\Services\Registration\FormSubmissionRules;
@@ -28,6 +29,7 @@ use App\Services\Form\ReferralRedemptionService;
 use App\Support\SecretAnswerInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -141,6 +143,7 @@ class FormSubmissionController extends Controller
         if ($mode === FormSubmissionMode::Team) {
             return $this->submitTeamRegistration(
                 $answers['leader'],
+                $fields,
                 $participantEmails,
                 $event,
                 $form,
@@ -350,12 +353,14 @@ class FormSubmissionController extends Controller
     /**
      *
      * @param  array<string, mixed>  $answers
+     * @param  Collection<int, FormField>  $fields
      * @param  array<array-key, string>  $memberEmails  normalized lowercase emails
      * @param  array<string, mixed>  $flashableInput  request input without secret answers
      *
      */
     private function submitTeamRegistration(
         array $answers,
+        Collection $fields,
         array $memberEmails,
         Event $event,
         Form $form,
@@ -381,6 +386,8 @@ class FormSubmissionController extends Controller
             $memberUsers[] = $memberUser;
         }
 
+        $consentFieldNames = FormAnswerInputMapper::consentFieldNames($fields);
+
         try {
             $result = DB::transaction(function () use (
                 $form,
@@ -390,6 +397,7 @@ class FormSubmissionController extends Controller
                 $memberUsers,
                 $isAdmin,
                 $referralCode,
+                $consentFieldNames,
             ): array {
                 $lockedEvent = Event::query()->lockForUpdate()->find($event->id);
                 if ($lockedEvent === null) {
@@ -409,6 +417,7 @@ class FormSubmissionController extends Controller
                     $answers,
                     $memberUsers,
                     $isAdmin,
+                    $consentFieldNames,
                 );
 
                 if ($resolvedReferralCode !== null) {

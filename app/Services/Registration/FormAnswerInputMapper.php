@@ -4,15 +4,33 @@ namespace App\Services\Registration;
 
 use App\Models\Form;
 use App\Models\FormField;
+use App\Support\FormFieldTypeMapping;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /** Maps validated submission input to the `form_answers.answers` payload. */
 final class FormAnswerInputMapper
 {
     public function __construct(private readonly FormAnswerFileStorage $fileStorage)
     {
+    }
+
+    /**
+     * Return consent field names whose answer must be supplied by each team participant.
+     *
+     * @param  Collection<int, FormField>  $fields
+     * @return list<string>
+     */
+    public static function consentFieldNames(Collection $fields): array
+    {
+        return $fields
+            ->filter(static fn (FormField $field): bool => FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'consent')
+            ->pluck('name')
+            ->values()
+            ->all();
     }
 
     /**
@@ -144,6 +162,10 @@ final class FormAnswerInputMapper
             return $file instanceof UploadedFile ? $this->fileStorage->store($file, $form) : null;
         }
 
+        if ($this->isConsentField($field)) {
+            return $this->consentAnswer(Arr::get($validated, $inputName), $field);
+        }
+
         if ($field->input_type === 'checkbox') {
             return Arr::get($validated, $inputName, []);
         }
@@ -163,6 +185,44 @@ final class FormAnswerInputMapper
         }
 
         return Arr::get($validated, $inputName);
+    }
+
+    private function isConsentField(FormField $field): bool
+    {
+        return $field->input_type === 'checkbox'
+            && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'consent';
+    }
+
+    /**
+     * Create consent evidence using only the submitted checkbox state and the
+     * policy version currently stored on the field.
+     *
+     * @return array{agreed: true, agreed_at: string, policyVersion: string}|null
+     *
+     * @throws ValidationException When persisted consent metadata is invalid.
+     */
+    private function consentAnswer(mixed $value, FormField $field): ?array
+    {
+        if (! filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
+            return null;
+        }
+
+        $metadata = $field->metadata;
+        $policyVersion = $metadata instanceof Collection
+            ? $metadata->get('policyVersion')
+            : (is_array($metadata) ? ($metadata['policyVersion'] ?? null) : null);
+
+        if (! is_string($policyVersion) || trim($policyVersion) === '') {
+            throw ValidationException::withMessages([
+                $field->name => 'The consent policy is unavailable. Please reload the form and try again.',
+            ]);
+        }
+
+        return [
+            'agreed' => true,
+            'agreed_at' => CarbonImmutable::now('UTC')->toIso8601String(),
+            'policyVersion' => $policyVersion,
+        ];
     }
 
     private function isCurrencyField(FormField $field): bool

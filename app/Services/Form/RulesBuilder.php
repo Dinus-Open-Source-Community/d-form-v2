@@ -96,7 +96,9 @@ class RulesBuilder
             // older forms only have metadata.options.
             $choices = self::resolveChoices($metadata, $ruleSet);
 
-            if ($field->input_type === 'checkbox') {
+            if ($field->input_type === 'checkbox' && $builderType === 'consent') {
+                $ruleSet['consent'] = true;
+            } elseif ($field->input_type === 'checkbox') {
                 $ruleSet['is_checkbox'] = true;
                 if ($choices !== []) {
                     $ruleSet['allowed_choices'] = $choices;
@@ -213,8 +215,16 @@ class RulesBuilder
 
             $isRequired   = filter_var($rules['required'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $isCheckbox   = !empty($rules['is_checkbox']);
+            $isConsent    = !empty($rules['consent']);
             $isMultiple   = !empty($rules['is_multiple']);
             $isMultipleFile = !empty($rules['is_multiple_file']);
+
+            if ($isConsent) {
+                $laravelRules[$fieldName] = $isRequired
+                    ? ['required', 'accepted']
+                    : ['nullable', 'boolean'];
+                continue;
+            }
 
             if ($isCheckbox) {
                 $mappedRules[] = $isRequired ? 'required' : 'nullable';

@@ -42,6 +42,7 @@ final class FormFieldTypeMapping
         'url' => 'input',
         'address' => 'input',
         'yes_no' => 'input',
+        'consent' => 'checkbox',
     ];
 
     /** @var list<string> */
