@@ -1,0 +1,66 @@
+import { expect, test, cleanupOwnerFixture, ownerIdentityForTest, runFixtureCommand } from './support/fixtures';
+import { runArtisanCommand } from './support/artisan';
+import { readEnvironment } from './support/environment';
+
+function seedDisplayOnlyAnswer(formId: string): void {
+    runArtisanCommand([
+        'tinker',
+        '--execute',
+        `$formId='${formId}'; $now=now(); ` +
+            `\\Illuminate\\Support\\Facades\\DB::table('form_fields')->where('form_id',$formId)->where('name','display_heading')->update(['metadata'=>json_encode(['builderType'=>'heading','content'=>'Instructions'], JSON_THROW_ON_ERROR)]); ` +
+            `\\Illuminate\\Support\\Facades\\DB::table('form_answers')->insert(['id'=>(string) \\Illuminate\\Support\\Str::orderedUuid(),'form_id'=>$formId,'user_id'=>null,'invited_email'=>'registry-answer@example.test','answers'=>json_encode(['display_heading'=>'Hidden heading answer','answer_field'=>'Visible answer'], JSON_THROW_ON_ERROR),'is_active'=>1,'created_at'=>$now,'updated_at'=>$now]);`,
+    ]);
+}
+
+test.describe('display-only answers', () => {
+    test('keeps display-only fields out of the answer table and detail drawer', async ({ page }, testInfo) => {
+        test.setTimeout(180_000);
+
+        const identity = ownerIdentityForTest(testInfo);
+
+        try {
+            const fixture = runFixtureCommand({
+                marker: identity.marker,
+                slug: identity.slug,
+                title: `E2E display-only answers ${identity.ownerKey}`,
+                forms: [
+                    {
+                        title: 'Form display-only answers',
+                        fields: [
+                            { label: 'Instruksi', name: 'display_heading', input_type: 'input', required: false },
+                            { label: 'Jawaban', name: 'answer_field', input_type: 'input', required: false },
+                        ],
+                        submissions: 0,
+                    },
+                ],
+                ownerEmail: readEnvironment().adminEmail,
+            });
+
+            const form = fixture.forms[0];
+            if (form === undefined) {
+                throw new Error('Fixture tidak mengembalikan form display-only.');
+            }
+
+            seedDisplayOnlyAnswer(form.formId);
+
+            await page.goto(`/admin/events/${fixture.eventId}/forms/${form.formId}?tab=jawaban`, {
+                waitUntil: 'domcontentloaded',
+            });
+
+            const answersCard = page.getByTestId('form-answers-card');
+            await expect(answersCard.getByRole('columnheader', { name: /Jawaban/ })).toBeVisible({
+                timeout: 20_000,
+            });
+            await expect(answersCard.getByRole('columnheader', { name: /Instruksi/ })).toHaveCount(0);
+            await expect(answersCard.getByText('Visible answer')).toBeVisible();
+            await expect(answersCard.getByText('Hidden heading answer')).toHaveCount(0);
+
+            await page.getByRole('button', { name: /Lihat detail jawaban/ }).click();
+            const detailSheet = page.getByRole('dialog');
+            await expect(detailSheet.getByText('Visible answer')).toBeVisible();
+            await expect(detailSheet.getByText('Hidden heading answer')).toHaveCount(0);
+        } finally {
+            cleanupOwnerFixture(identity);
+        }
+    });
+});

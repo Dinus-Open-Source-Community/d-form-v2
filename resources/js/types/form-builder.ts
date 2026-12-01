@@ -15,7 +15,7 @@ export interface IFormBuilderSection {
 
 export interface IBuilderField {
     id: string;
-    type: string;
+    type: TFormBuilderType;
     label: string;
     description: string;
     name: string;

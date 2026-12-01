@@ -1,13 +1,19 @@
 /**
- * Maps between the rich builder field types (17) and the 5 backend API types.
- * Backend API_TYPES: input, select, textarea, datePicker, fileUpload
+ * Maps the registered builder types to the backend API field types.
+ * Backend API types: input, select, textarea, datePicker, fileUpload, radio, checkbox.
  */
 
 import type { IBackendField, IBuilderField, IFieldOptionEntry } from '@/types/form-builder';
 import type { TFormFieldMetadataBag } from '@/types/form';
 import { DEFAULT_FORM_SECTION_ID } from '@/lib/formRegistrationMetadata';
 import { cleanStoredImageUrl, stripLocalImageUrlsDeep } from '@/lib/builderImageSanitizer';
-import { readMetadataBag, readMetaNumber, readMetaText, readRuleSet } from '@/lib/formFieldMetadata';
+import {
+    readMetadataBag,
+    readMetaBuilderType,
+    readMetaNumber,
+    readMetaText,
+    readRuleSet,
+} from '@/lib/formFieldMetadata';
 import { formatAllowedMimeTypesAsExtensions } from '@/lib/formUploadFormats';
 import { isRecord } from '@/lib/isRecord';
 import { createUuid } from '@/lib/uuid';
@@ -568,11 +574,20 @@ export function toBackendField(f: IBuilderField, order: number): IBackendField {
             };
 
         default:
-            return { ...base, type: 'input', metadata: withMeta(f, { type: 'text', placeholder: '', rules: req }) };
+            return {
+                ...base,
+                type: 'input',
+                metadata: withMeta(f, {
+                    type: 'text',
+                    placeholder: '',
+                    rules: req,
+                    builderType: f.type,
+                }),
+            };
     }
 }
 
-function guessType(apiType: string, m: TFormFieldMetadataBag): string {
+function guessType(apiType: string, m: TFormFieldMetadataBag): TFormBuilderType {
     if (apiType === 'input') {
         if (m.type === 'email') return 'email';
         if (m.type === 'tel') return 'phone';
@@ -596,7 +611,7 @@ export function fromBackendField(bf: IBackendField): IBuilderField {
     const m: TFormFieldMetadataBag = { ...readMetadataBag(bf.metadata) };
     delete m.options;
     const rules = readRuleSet(m);
-    const bt = readMetaText(m, 'builderType') || guessType(bf.type, m);
+    const bt = readMetaBuilderType(m) ?? guessType(bf.type, m);
     // Harga hanya milik tipe `price`; heading tidak membawa harga meski data lama memilikinya.
     if (bt === 'heading') delete m.price;
     const inStr = typeof rules.in === 'string' ? rules.in : '';

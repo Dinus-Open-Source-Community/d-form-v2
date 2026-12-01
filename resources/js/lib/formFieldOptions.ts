@@ -1,5 +1,5 @@
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
-import { readFieldMetadata, readFieldRules } from '@/lib/formFieldMetadata';
+import { readFieldMetadata, readFieldRules, readMetaBuilderType } from '@/lib/formFieldMetadata';
 import type { TFormFillOptionRow } from '@/types/form';
 
 type UnknownRecord = Record<string, unknown>;
@@ -87,10 +87,9 @@ export function formFieldApiType(field: IFormField | null): string | undefined {
 /** Mirrors builder type resolution in {@see useFormFillPage}. */
 export function formFieldBuilderType(field: IFormField): string {
     const meta = readFieldMetadata(field);
-    const value = meta.builderType;
-    if (typeof value === 'string') {
-        return value;
-    }
+    const builderType = readMetaBuilderType(meta);
+    if (builderType !== undefined) return builderType;
+
     const api = formFieldApiType(field);
     if (field.name === 'form_banner' || api === 'banner') {
         return 'banner';

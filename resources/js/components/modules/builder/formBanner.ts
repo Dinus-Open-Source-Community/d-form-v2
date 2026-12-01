@@ -1,7 +1,7 @@
 import type { IBuilderField } from '@/components/modules/builder/fieldMapping';
 import type { TFormFieldMetadataBag } from '@/types/form';
 import { cleanStoredImageUrl } from '@/lib/builderImageSanitizer';
-import { readMetaText, readMetadataBag } from '@/lib/formFieldMetadata';
+import { readMetaBuilderType, readMetaText, readMetadataBag } from '@/lib/formFieldMetadata';
 import { isRecord } from '@/lib/isRecord';
 import { createUuid } from '@/lib/uuid';
 
@@ -17,8 +17,7 @@ function recordMetadata(field: IFormField): TFormFieldMetadataBag {
 }
 
 function builderApiType(field: IFormField): string {
-    const bt = recordMetadata(field)['builderType'];
-    return typeof bt === 'string' ? bt : field.type;
+    return readMetaBuilderType(recordMetadata(field)) ?? field.type;
 }
 
 export function defaultFormBannerState(): IFormBannerState {

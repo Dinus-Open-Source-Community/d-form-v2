@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, nextTick, ref, type Ref } from 'vue';
 import { HttpRequestError } from '@/adapters/http/httpError';
 import type { IFormBuilderPageModels } from '@/hooks/useFormBuilderAutosave';
+import type { IBuilderField } from '@/types/form-builder';
 
 const saveFormFields = vi.fn<(url: string, fields: unknown[]) => Promise<void>>();
 const updateFormSettings = vi.fn<(url: string, payload: Record<string, unknown>) => Promise<void>>();
@@ -168,7 +169,7 @@ describe('autosave parsial per channel', () => {
 });
 
 describe('pemisahan channel fields dan settings', () => {
-    const FIELD = {
+    const FIELD: IBuilderField = {
         id: 'f-1',
         type: 'short_text',
         label: 'Nama',

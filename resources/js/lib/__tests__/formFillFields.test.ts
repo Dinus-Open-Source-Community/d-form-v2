@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeFormField } from '@/lib/__tests__/formFillFieldFixtures';
+import { DISPLAY_ONLY_BUILDER_TYPES } from '@/lib/formFieldContract';
 import {
     buildBundleAnswerKey,
     containsAccountEmail,
@@ -93,6 +94,28 @@ describe('formFillFields: builder type and display-only', () => {
     it('keeps answerable fields out of the display-only set', () => {
         expect(isFormFillFieldDisplayOnly(makeFormField({ name: 'name', type: 'input' }))).toBe(false);
         expect(isFormFillFieldDisplayOnly(makeFormField({ name: 'cv', type: 'fileUpload' }))).toBe(false);
+    });
+
+    it('does not create fill answer keys or initial values for display-only fields', () => {
+        for (const type of DISPLAY_ONLY_BUILDER_TYPES) {
+            const field = makeFormField({
+                name: `display_${type}`,
+                type,
+                metadata: { builderType: type, duplicatable: true },
+            });
+
+            expect(formFieldAnswerKeys({ field, registrationMode: 'bundle', memberSlots: 2 })).toEqual([]);
+            expect(
+                Object.hasOwn(
+                    createFormFillInitialValues({
+                        fields: [field],
+                        memberSlots: 0,
+                        registrationMode: 'bundle',
+                    }),
+                    field.name
+                )
+            ).toBe(false);
+        }
     });
 
     it('falls back to the API type when metadata has no builderType', () => {

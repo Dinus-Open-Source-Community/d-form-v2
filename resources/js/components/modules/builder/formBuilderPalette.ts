@@ -32,6 +32,19 @@ export interface IFormBuilderPaletteCategory {
     fields: IFormBuilderPaletteField[];
 }
 
+/** Registered types retained for legacy or system flows, not offered as new palette fields. */
+export const FORM_BUILDER_PALETTE_EXCLUDED_TYPES: readonly TFormBuilderType[] = [
+    'nik',
+    'nim',
+    'postal_code',
+    'time',
+    'banner',
+    'confirmation',
+    'url',
+    'address',
+    'yes_no',
+];
+
 const SOURCE: IFormBuilderPaletteCategory[] = [
     {
         name: 'Text Inputs',

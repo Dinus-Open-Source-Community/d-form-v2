@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import contract from '../../../../../../tests/fixtures/form-field-contract.json';
 import {
     DEFAULT_ALLOWED_MIME_TYPES,
     DEFAULT_UPLOAD_LIMITS,
@@ -10,6 +11,7 @@ import {
     toBackendFields,
 } from '@/components/modules/builder/fieldMapping';
 import { prependFormBannerToBackendPayload, defaultFormBannerState } from '@/components/modules/builder/formBanner';
+import { FORM_BUILDER_TYPES } from '@/lib/formBuilderFieldType';
 import type { IBackendField, IBuilderField } from '@/types/form-builder';
 
 /** Field builder minimal; hanya properti yang diuji yang diisi. */
@@ -35,6 +37,19 @@ function backendMetaOf(fields: ReturnType<typeof toBackendFields>, name: string)
 
     return found.metadata;
 }
+
+describe('builder field contract mapping', () => {
+    it('serializes every registered builder type to its contracted API type and hydrates it back', () => {
+        for (const builderType of FORM_BUILDER_TYPES) {
+            const backend = toBackendFields([builderField({ type: builderType })])[0];
+            if (backend === undefined) throw new Error(`field ${builderType} was not serialized`);
+
+            expect(backend.type).toBe(contract.builderTypes[builderType].apiType);
+            expect(backend.metadata.builderType).toBe(builderType);
+            expect(fromBackendField(backend).type).toBe(builderType);
+        }
+    });
+});
 
 describe('DU system field mapping', () => {
     it('preserves locked metadata and does not expose editable static options', () => {

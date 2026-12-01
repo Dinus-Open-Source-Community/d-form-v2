@@ -1,4 +1,5 @@
 import { formFieldBuilderType } from '@/lib/formFieldOptions';
+import { isFormBuilderFieldType } from '@/lib/formBuilderFieldType';
 import { FORM_FILL_DISPLAY_ONLY_TYPES } from '@/lib/formFieldContract';
 import { readFieldMetadata, readFieldRules, readMetaBoolean } from '@/lib/formFieldMetadata';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
@@ -38,7 +39,8 @@ export function formFillBuilderType(field: IFormField): string {
 
 /** True for heading/paragraph/divider/banner/image fields, which are not answers. */
 export function isFormFillFieldDisplayOnly(field: IFormField): boolean {
-    return FORM_FILL_DISPLAY_ONLY_TYPES.includes(formFillBuilderType(field));
+    const builderType = formFillBuilderType(field);
+    return isFormBuilderFieldType(builderType) && FORM_FILL_DISPLAY_ONLY_TYPES.has(builderType);
 }
 
 /** Bundle answer key format `<prefix>__<field>__<slot>`; mirrors `BundleSubmissionRules::answerKey()`. */
@@ -83,6 +85,8 @@ export function formFieldAnswerKeys(args: {
     registrationMode: string;
     memberSlots: number;
 }): string[] {
+    if (isFormFillFieldDisplayOnly(args.field)) return [];
+
     return formFieldParticipationSlots(args).map((slot) => formFieldAnswerKey(args.field, slot.slotIndex));
 }
 
