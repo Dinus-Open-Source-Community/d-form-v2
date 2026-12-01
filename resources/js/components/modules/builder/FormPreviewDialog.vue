@@ -204,7 +204,7 @@ function ratingStars(field: IBuilderField): number[] {
                 </DialogClose>
             </header>
 
-            <div class="min-h-0 flex-1 overflow-y-auto bg-muted/40">
+            <div class="bg-muted/40 min-h-0 flex-1 overflow-y-auto">
                 <div class="mx-auto w-full max-w-2xl px-4 py-6 sm:px-8 sm:py-8">
                     <div
                         v-if="bannerResolved || bannerCaptionTrim"
@@ -224,7 +224,9 @@ function ratingStars(field: IBuilderField): number[] {
                         </p>
                     </div>
 
-                    <header class="border-border bg-card space-y-2 rounded-xl border px-5 py-5 text-center shadow-xs sm:px-8 sm:py-6">
+                    <header
+                        class="border-border bg-card space-y-2 rounded-xl border px-5 py-5 text-center shadow-xs sm:px-8 sm:py-6"
+                    >
                         <h1
                             class="font-display text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl"
                         >

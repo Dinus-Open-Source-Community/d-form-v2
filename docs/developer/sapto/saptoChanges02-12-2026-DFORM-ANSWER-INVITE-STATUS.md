@@ -25,6 +25,8 @@
 - `tests/e2e/support/fixtures.ts` — field `registrationMode`/`teamMembers` (dipetakan ke `registration_mode`/`team_members`) dan `teamMemberSubmissionIds` pada hasil fixture.
 - `tests/e2e/form-answers-invitation-status.desktop.spec.ts` (baru) — header kolom, empat badge, baris "Menolak" tidak membuka drawer, baris "Menerima" membuka drawer.
 - `resources/js/lib/__tests__/formSubmissionsUi.test.ts` (baru) — 4 test untuk badge dan baris terkunci.
+- `resources/js/constants/recruitmentUi.ts` (baru) — `WHATSAPP_GROUP_URL_PLACEHOLDER`; dipakai `Periods/Create.vue` dan `PeriodSettingsSection.vue` lewat `:placeholder`. `Track/Edit.vue` memakai `urlPlaceholder` lokal. Alasan: vue-tsc 3.3.14 salah menafsirkan nilai atribut statis yang memuat `://` pada komponen, lalu melaporkan setiap `form.*` di file itu sebagai akses `.value` pada `InertiaForm`.
+- Enam file diformat ulang agar gate Prettier CI hijau (tidak ada perubahan perilaku).
 
 ### Database / config
 
@@ -39,21 +41,29 @@ Tidak ada migration. Penghapusan baris rejected dihentikan di kode; unique index
 
 ## Evidence
 
-| Perintah | Exit | Hasil |
-| --- | --- | --- |
-| `podman exec -i -w /app d_form_app php artisan test` | 0 | 2324 passed, 16 skipped (14724 assertions), 160.12 s |
-| `php artisan test --filter='FormRegistrationTest\|FormAnswersExportTest\|SafeExceptionReportingTest\|EmailJobIdempotencyTest'` | 0 | 122 passed (835 assertions) |
-| `npx vitest run resources/js/lib/__tests__` | 0 | 60 file, 809 test passed |
-| `npm run test:unit` | 0 | 143 file, 1492 test passed (termasuk 4 test baru) |
-| `npx eslint` (8 file berubah) | 0 | 0 issue |
-| `npx prettier --check` (file berubah) | 0 | bersih |
-| `podman exec ... ./vendor/bin/pint --test` (9 file PHP) | 0 | PSR 12 PASS |
-| `npm run typecheck` | 2 | 96 error pre-existing di 3 file tak terkait; 0 error di file yang berubah |
-| `npm run test:e2e:types` | 0 | ok |
-| `npx playwright test tests/e2e/form-answers-invitation-status.desktop.spec.ts --project=chromium-desktop` | 0 | 2 passed (setup + kasus baru) |
-| `npx playwright test form-answers-columns form-answer-mobile-list harness --project=chromium-desktop` | 0 | 32 passed |
-| `podman exec ... npm run build` | 0 | 15.85 s, entry 99.40 kB gzip, chunk terbesar 145.46 kB gzip |
-| `php artisan tinker` cek data seed | 0 | form `team`: 3 leader, 2 anggota accepted, 2 pending, 2 rejected, 16 single (25 baris) |
+| Perintah                                                                                                                       | Exit | Hasil                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------------ | ---- | -------------------------------------------------------------------------------------- |
+| `podman exec -i -w /app d_form_app php artisan test`                                                                           | 0    | 2324 passed, 16 skipped (14724 assertions), 160.12 s                                   |
+| `php artisan test --filter='FormRegistrationTest\|FormAnswersExportTest\|SafeExceptionReportingTest\|EmailJobIdempotencyTest'` | 0    | 122 passed (835 assertions)                                                            |
+| `npx vitest run resources/js/lib/__tests__`                                                                                    | 0    | 60 file, 809 test passed                                                               |
+| `npm run test:unit`                                                                                                            | 0    | 143 file, 1492 test passed (termasuk 4 test baru)                                      |
+| `npx eslint` (8 file berubah)                                                                                                  | 0    | 0 issue                                                                                |
+| `npx prettier --check` (file berubah)                                                                                          | 0    | bersih                                                                                 |
+| `npx prettier --check "resources/js/**/*.{ts,vue,js}" eslint.config.js "scripts/**/*.{js,mjs,ts}"` (gate CI)                   | 0    | bersih setelah 6 file diformat                                                         |
+| `npx eslint "resources/js/**/*.{ts,vue,js}"` (gate CI)                                                                         | 0    | 0 error, 1 warning pre-existing                                                        |
+| `podman exec ... ./vendor/bin/pint --test` (9 file PHP)                                                                        | 0    | PSR 12 PASS                                                                            |
+| `pint --test` seluruh 439 file PHP yang dilacak git                                                                            | 0    | PSR 12 PASS (folder audit lokal yang di-gitignore tidak ikut CI)                       |
+| `npm run typecheck:unit`                                                                                                       | 0    | bersih                                                                                 |
+| `npm run typecheck`                                                                                                            | 0    | 0 error (96 error lama hilang lewat binding placeholder)                               |
+| `podman exec ... npm run build`                                                                                                | 0    | 14.13 s, entry 99.40 kB gzip, chunk terbesar 145.46 kB gzip                            |
+| `podman exec ... npm run build:ssr`                                                                                            | 0    | 13.12 s                                                                                |
+| `node scripts/build/check-bundle-budget.mjs`                                                                                   | 0    | entry 15.7 kB gzip, 272 chunk ≤ 200 kB                                                 |
+| `composer validate --strict` + `composer audit --locked --abandoned=report`                                                    | 0    | manifest valid, 0 advisory                                                             |
+| `npm audit --omit=dev --audit-level=critical`                                                                                  | 0    | 0 vulnerability                                                                        |
+| `npm run test:e2e:types`                                                                                                       | 0    | ok                                                                                     |
+| `npx playwright test tests/e2e/form-answers-invitation-status.desktop.spec.ts --project=chromium-desktop`                      | 0    | 2 passed (setup + kasus baru)                                                          |
+| `npx playwright test form-answers-columns form-answer-mobile-list harness --project=chromium-desktop`                          | 0    | 32 passed                                                                              |
+| `php artisan tinker` cek data seed                                                                                             | 0    | form `team`: 3 leader, 2 anggota accepted, 2 pending, 2 rejected, 16 single (25 baris) |
 
 ## Risks / follow-up
 
@@ -61,6 +71,7 @@ Tidak ada migration. Penghapusan baris rejected dihentikan di kode; unique index
 - Baris anggota yang masih `pending` tidak bisa direview admin sampai anggota menerima undangan. Itu aturan server yang sudah ada, sekarang terlihat di UI.
 - `rejected` bersifat final: tidak ada UI kirim undangan ulang. Bila dibutuhkan nanti, alur re-invite harus dibuat terpisah.
 - Form bundle dan non-team tidak berubah (`—` pada kolom bila kolom ditampilkan, dan saat ini tidak ditampilkan).
+- vue-tsc 3.3.14 masih salah menafsirkan atribut statis berisi `://` pada komponen; nilai seperti placeholder URL harus diikat lewat konstanta agar typecheck tidak merah.
 - Rollback: kembalikan pemanggilan `whereListedForOrganizerParticipantRoster()` di dua file, hapus kolom/badge, dan pulihkan job dari Git bila kebijakan hapus baris menolak dikembalikan.
 
 ## Files to read first
