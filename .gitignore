@@ -73,6 +73,11 @@ scripts/stress
 # Vitest
 /coverage
 audit
+
+# Security audit artifacts (local only, never committed)
+/docs/audit-cloudflare/
+/docs/plane/
+/docs/flows
 docs/big-changes
 docs/adr/
 

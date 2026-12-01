@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { DatePicker, SplitDateTimeField } from '@/components/ui/date-picker';
 import PeriodBannerField from '@/components/modules/dashboard/recruitment/PeriodBannerField.vue';
 import { routes } from '@/lib/routes';
+import { WHATSAPP_GROUP_URL_PLACEHOLDER } from '@/constants/recruitmentUi';
 import { useToastNotifications } from '@/hooks/useToastNotifications';
 import { cn } from '@/lib/utils';
 
@@ -148,7 +149,7 @@ function submit(): void {
                         v-model="form.whatsapp_group_url"
                         type="url"
                         inputmode="url"
-                        placeholder="https://chat.whatsapp.com/…"
+                        :placeholder="WHATSAPP_GROUP_URL_PLACEHOLDER"
                         :aria-invalid="!!form.errors.whatsapp_group_url || !!whatsappError"
                     />
                     <p class="text-muted-foreground text-xs">
@@ -167,7 +168,7 @@ function submit(): void {
                         v-model="form.whatsapp_group_aa_url"
                         type="url"
                         inputmode="url"
-                        placeholder="https://chat.whatsapp.com/…"
+                        :placeholder="WHATSAPP_GROUP_URL_PLACEHOLDER"
                         :aria-invalid="!!form.errors.whatsapp_group_aa_url || !!whatsappAaError"
                     />
                     <p class="text-muted-foreground text-xs">
@@ -186,7 +187,7 @@ function submit(): void {
                         v-model="form.whatsapp_group_member_url"
                         type="url"
                         inputmode="url"
-                        placeholder="https://chat.whatsapp.com/…"
+                        :placeholder="WHATSAPP_GROUP_URL_PLACEHOLDER"
                         :aria-invalid="!!form.errors.whatsapp_group_member_url || !!whatsappMemberError"
                     />
                     <p class="text-muted-foreground text-xs">

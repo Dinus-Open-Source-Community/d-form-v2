@@ -462,8 +462,7 @@ const progress = computed(() => {
             <CardContent class="flex flex-col gap-4">
                 <div class="grid gap-2">
                     <Label
-                        >Subject (mendukung <code v-pre>{{ name }}</code> <code v-pre>{{ event_name }}</code
-                        >)</Label
+                        >Subject (mendukung <code v-pre>{{ name }}</code> <code v-pre>{{ event_name }}</code>)</Label
                     >
                     <Input v-model="contentForm.subject" placeholder="Pengumuman Hasil Seleksi" />
                 </div>

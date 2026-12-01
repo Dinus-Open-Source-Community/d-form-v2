@@ -42,6 +42,20 @@ const REGISTRATION_ROLE_LABELS: Record<TRegistrationRole, string> = {
     member: 'Anggota',
 };
 
+/** Badge ketua tim: undangan sudah terkirim, keputusan anggota belum final. */
+export const LEADER_INVITATION_BADGE: IStatusPresentation = {
+    label: 'Mengundang',
+    class: 'border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-400',
+};
+
+/** Label kolom status undangan di daftar admin; beda dari label halaman tamu. */
+export const INVITATION_STATUS_LABELS: Record<TMemberConfirmationStatus, string> = {
+    pending: 'Belum menjawab',
+    accepted: 'Menerima',
+    rejected: 'Menolak',
+    expired: 'Kedaluwarsa',
+};
+
 /** Review badge; a missing status is treated as pending. */
 export function formAnswerReviewStatusBadge(status: TFormAnswerReviewStatus | null | undefined): IStatusPresentation {
     return FORM_ANSWER_REVIEW_STATUS_BADGES[status ?? 'pending'];
