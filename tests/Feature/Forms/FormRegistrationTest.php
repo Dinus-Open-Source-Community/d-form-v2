@@ -21,6 +21,7 @@ use App\Mail\RegistrationAcceptedMail;
 use App\Mail\RegistrationConfirmationMail;
 use App\Mail\RegistrationRejectedMail;
 use App\Mail\TeamInvitationMail;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -710,6 +711,156 @@ class FormRegistrationTest extends TestCase
 
         $this->actingAs($member)
             ->post($this->submitPath($event, $form), ['birth_date' => '1995-06-15'])
+            ->assertRedirect($this->fillPath($event, $form))
+            ->assertSessionHasErrors('birth_date');
+
+        $this->assertDatabaseMissing('form_answers', ['form_id' => $form->id]);
+    }
+
+    public function test_birth_date_accepts_minimum_age_on_jakarta_calendar_day(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'minAge' => 18,
+                'maxAge' => 30,
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '2008-11-29'])
+            ->assertRedirect($this->submitSuccessRedirect($event, $member, $form));
+
+        $answer = FormAnswer::where('form_id', $form->id)->first();
+        $this->assertSame('2008-11-29', $answer->answers['birth_date']);
+    }
+
+    public function test_birth_date_accepts_maximum_age_on_the_jakarta_calendar_day(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'maxAge' => 18,
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '2008-11-29'])
+            ->assertRedirect($this->submitSuccessRedirect($event, $member, $form));
+
+        $answer = FormAnswer::where('form_id', $form->id)->first();
+        $this->assertSame('2008-11-29', $answer->answers['birth_date']);
+    }
+
+    public function test_birth_date_rejects_a_date_in_the_future_in_jakarta(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '2026-11-30'])
+            ->assertRedirect($this->fillPath($event, $form))
+            ->assertSessionHasErrors('birth_date');
+
+        $this->assertDatabaseMissing('form_answers', ['form_id' => $form->id]);
+    }
+
+    public function test_birth_date_rejects_an_age_below_minimum(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'minAge' => 18,
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '2009-11-30'])
+            ->assertRedirect($this->fillPath($event, $form))
+            ->assertSessionHasErrors('birth_date');
+
+        $this->assertDatabaseMissing('form_answers', ['form_id' => $form->id]);
+    }
+
+    public function test_birth_date_rejects_an_age_above_maximum(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'maxAge' => 30,
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '1995-11-28'])
             ->assertRedirect($this->fillPath($event, $form))
             ->assertSessionHasErrors('birth_date');
 

@@ -5,8 +5,9 @@ namespace App\Services\Registration;
 use App\Models\Form;
 use App\Models\FormAnswer;
 use App\Models\FormField;
-use App\Services\Form\RulesBuilder;
+use App\Support\FormFieldTypeMapping;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 /**
  * Bentuk data bersama untuk export jawaban form: definisi kolom, baris CSV,
@@ -27,7 +28,7 @@ final class FormAnswersExportService
     /**
      * Kolom jawaban yang benar-benar menyimpan data, urut sesuai form.
      *
-     * @return list<array{name: string, label: string, input_type: string}>
+     * @return list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>
      */
     public function fields(Form $form): array
     {
@@ -39,6 +40,7 @@ final class FormAnswersExportService
                 'name' => (string) $field->name,
                 'label' => (string) $field->label,
                 'input_type' => (string) $field->input_type,
+                'option_labels' => $this->searchableOptionLabels($field),
             ])
             ->values()
             ->all();
@@ -56,7 +58,7 @@ final class FormAnswersExportService
     }
 
     /**
-     * @param  list<array{name: string, label: string, input_type: string}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
      * @return list<string>
      */
     public function csvHeader(array $fields): array
@@ -76,7 +78,7 @@ final class FormAnswersExportService
     }
 
     /**
-     * @param  list<array{name: string, label: string, input_type: string}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
      * @return list<string>
      */
     public function csvRow(FormAnswer $answer, array $fields): array
@@ -104,7 +106,7 @@ final class FormAnswersExportService
      * Nama folder pengirim: nomor urut, nama tampilan, dan email bila ada.
      * Nomor urut menjaga dua peserta bernama sama tetap berada di folder berbeda.
      *
-     * @param  list<array{name: string, label: string, input_type: string}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
      */
     public function folderName(FormAnswer $answer, int $index, array $fields): string
     {
@@ -129,7 +131,7 @@ final class FormAnswersExportService
     /**
      * Lampiran yang benar-benar ada di disk untuk satu jawaban.
      *
-     * @param  list<array{name: string, label: string, input_type: string}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
      * @return list<array{field: string, label: string, disk: string, path: string, filename: string}>
      */
     public function fileEntries(FormAnswer $answer, array $fields): array
@@ -173,7 +175,7 @@ final class FormAnswersExportService
      * "nama"/"name" agar folder tidak jatuh ke nilai pertama yang kebetulan
      * tersimpan lebih dulu (MySQL JSON mengurutkan key).
      *
-     * @param  list<array{name: string, label: string, input_type: string}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
      */
     private function preferredAnswerName(FormAnswer $answer, array $fields): ?string
     {
@@ -195,14 +197,13 @@ final class FormAnswersExportService
 
     private function isDisplayOnly(FormField $field): bool
     {
-        $metadata = $field->metadata;
-        $builderType = is_array($metadata) ? ($metadata['builderType'] ?? null) : null;
+        $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field->metadata);
 
-        return is_string($builderType) && in_array($builderType, RulesBuilder::DISPLAY_ONLY_BUILDER_TYPES, true);
+        return FormFieldTypeMapping::isDisplayOnlyBuilderType($builderType);
     }
 
     /**
-     * @param  array{name: string, label: string, input_type: string}  $field
+     * @param  array{name: string, label: string, input_type: string, option_labels: array<string, string>}  $field
      */
     private function csvValue(FormAnswer $answer, array $field, mixed $value): string
     {
@@ -226,7 +227,62 @@ final class FormAnswersExportService
             return implode(self::ARRAY_SEPARATOR, $urls);
         }
 
+        if ($field['option_labels'] !== []) {
+            if (is_string($value) && array_key_exists($value, $field['option_labels'])) {
+                return $field['option_labels'][$value];
+            }
+
+            if (is_array($value)) {
+                return implode(
+                    self::ARRAY_SEPARATOR,
+                    array_map(
+                        static fn (mixed $item): string => is_string($item)
+                            ? ($field['option_labels'][$item] ?? $item)
+                            : (string) $item,
+                        $value,
+                    ),
+                );
+            }
+        }
+
         return $this->plainValue($value);
+    }
+
+    /**
+     * Maps searchable option IDs to their labels for human-readable exports.
+     *
+     * @return array<string, string>
+     */
+    private function searchableOptionLabels(FormField $field): array
+    {
+        $metadata = $field->metadata;
+        if (! $metadata instanceof Collection || ! filter_var($metadata->get('searchable'), FILTER_VALIDATE_BOOLEAN)) {
+            return [];
+        }
+
+        $optionChoices = $metadata->get('optionChoices');
+        if (! is_array($optionChoices)) {
+            return [];
+        }
+
+        $labels = [];
+        foreach ($optionChoices as $optionChoice) {
+            if (
+                ! is_array($optionChoice)
+                || ! is_string($optionChoice['id'] ?? null)
+                || ! is_string($optionChoice['label'] ?? null)
+            ) {
+                continue;
+            }
+
+            $optionId = trim($optionChoice['id']);
+            $optionLabel = trim($optionChoice['label']);
+            if ($optionId !== '' && $optionLabel !== '') {
+                $labels[$optionId] = $optionLabel;
+            }
+        }
+
+        return $labels;
     }
 
     private function plainValue(mixed $value): string
@@ -246,7 +302,7 @@ final class FormAnswersExportService
     }
 
     /**
-     * @param  list<array{name: string, label: string, input_type: string}>  $fields
+     * @param  list<array{name: string, label: string, input_type: string, option_labels: array<string, string>}>  $fields
      * @return list<string>
      */
     private function uniqueLabels(array $fields): array

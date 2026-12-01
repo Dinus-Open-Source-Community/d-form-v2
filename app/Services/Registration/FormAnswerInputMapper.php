@@ -152,7 +152,35 @@ final class FormAnswerInputMapper
             return Arr::get($validated, $inputName, []);
         }
 
+        if ($this->isMultipleDateField($field)) {
+            return Arr::get($validated, $inputName, []) ?? [];
+        }
+
+        if ($this->isCurrencyField($field)) {
+            $value = Arr::get($validated, $inputName);
+
+            return $value === null || $value === '' ? null : (int) $value;
+        }
+
         return Arr::get($validated, $inputName);
+    }
+
+    private function isCurrencyField(FormField $field): bool
+    {
+        if ($field->input_type !== 'input') {
+            return false;
+        }
+
+        $metadata = $field->metadata;
+        $rules = $metadata instanceof Collection
+            ? $metadata->get('rules')
+            : (is_array($metadata) ? ($metadata['rules'] ?? null) : null);
+
+        $format = $rules instanceof Collection
+            ? $rules->get('format')
+            : (is_array($rules) ? ($rules['format'] ?? null) : null);
+
+        return $format === 'currency';
     }
 
     private function isMultipleSelect(FormField $field): bool
@@ -162,6 +190,20 @@ final class FormAnswerInputMapper
         $isMultiple = $metadata instanceof Collection
             ? $metadata->get('is_multiple')
             : (is_array($metadata) ? ($metadata['is_multiple'] ?? null) : null);
+
+        return filter_var($isMultiple, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    private function isMultipleDateField(FormField $field): bool
+    {
+        if ($field->input_type !== 'datePicker') {
+            return false;
+        }
+
+        $metadata = $field->metadata;
+        $isMultiple = $metadata instanceof Collection
+            ? $metadata->get('multiple')
+            : (is_array($metadata) ? ($metadata['multiple'] ?? null) : null);
 
         return filter_var($isMultiple, FILTER_VALIDATE_BOOLEAN);
     }
