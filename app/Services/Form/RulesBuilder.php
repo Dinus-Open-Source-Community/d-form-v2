@@ -72,7 +72,7 @@ class RulesBuilder
             // Internal key: pola ketat mengikuti `metadata.type`, bukan input klien.
             unset($ruleSet['input_subtype']);
 
-            if ($field->input_type === 'input' && is_string($inputSubtype)) {
+            if ($field->input_type === 'input' && $builderType !== 'scale' && is_string($inputSubtype)) {
                 $ruleSet['input_subtype'] = $inputSubtype;
             }
 
@@ -80,8 +80,22 @@ class RulesBuilder
             // tetap bisa divalidasi sebagai angka, WhatsApp, email, NIK, NIM, atau kode pos.
             $explicitFormat = $ruleSet['format'] ?? null;
 
-            if ($field->input_type === 'input' && is_string($explicitFormat) && $explicitFormat !== '') {
+            if ($field->input_type === 'input' && $builderType !== 'scale' && is_string($explicitFormat) && $explicitFormat !== '') {
                 $ruleSet['input_subtype'] = $explicitFormat;
+            }
+
+            if ($field->input_type === 'input' && $builderType === 'scale') {
+                $ruleSet['is_scale'] = true;
+                $minimum = filter_var($metadata['scaleMin'] ?? null, FILTER_VALIDATE_INT);
+                $maximum = filter_var($metadata['scaleMax'] ?? null, FILTER_VALIDATE_INT);
+
+                if ($minimum !== false) {
+                    $ruleSet['scale_min'] = $minimum;
+                }
+
+                if ($maximum !== false) {
+                    $ruleSet['scale_max'] = $maximum;
+                }
             }
 
             if ($field->input_type === 'input' && $builderType === 'url') {
@@ -157,7 +171,7 @@ class RulesBuilder
                 }
             }
 
-            if ($field->input_type === 'input' && $inputSubtype === 'number') {
+            if ($field->input_type === 'input' && $builderType !== 'scale' && $inputSubtype === 'number') {
                 $ruleSet['scalar_guard'] = 'numeric';
             }
 
@@ -216,6 +230,7 @@ class RulesBuilder
             $isRequired   = filter_var($rules['required'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $isCheckbox   = !empty($rules['is_checkbox']);
             $isConsent    = !empty($rules['consent']);
+            $isScale      = !empty($rules['is_scale']);
             $isMultiple   = !empty($rules['is_multiple']);
             $isMultipleFile = !empty($rules['is_multiple_file']);
 
@@ -223,6 +238,21 @@ class RulesBuilder
                 $laravelRules[$fieldName] = $isRequired
                     ? ['required', 'accepted']
                     : ['nullable', 'boolean'];
+                continue;
+            }
+
+            if ($isScale) {
+                $mappedRules = ['required', 'integer'];
+
+                if (is_int($rules['scale_min'] ?? null)) {
+                    $mappedRules[] = 'min:'.$rules['scale_min'];
+                }
+
+                if (is_int($rules['scale_max'] ?? null)) {
+                    $mappedRules[] = 'max:'.$rules['scale_max'];
+                }
+
+                $laravelRules[$fieldName] = $mappedRules;
                 continue;
             }
 

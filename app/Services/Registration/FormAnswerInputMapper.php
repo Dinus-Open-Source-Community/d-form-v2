@@ -166,6 +166,10 @@ final class FormAnswerInputMapper
             return $this->consentAnswer(Arr::get($validated, $inputName), $field);
         }
 
+        if ($this->isScaleField($field)) {
+            return (int) Arr::get($validated, $inputName);
+        }
+
         if ($field->input_type === 'checkbox') {
             return Arr::get($validated, $inputName, []);
         }
@@ -191,6 +195,12 @@ final class FormAnswerInputMapper
     {
         return $field->input_type === 'checkbox'
             && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'consent';
+    }
+
+    private function isScaleField(FormField $field): bool
+    {
+        return $field->input_type === 'input'
+            && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'scale';
     }
 
     /**

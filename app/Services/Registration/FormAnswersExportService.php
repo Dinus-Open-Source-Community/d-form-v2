@@ -40,7 +40,7 @@ final class FormAnswersExportService
                 'name' => (string) $field->name,
                 'label' => (string) $field->label,
                 'input_type' => (string) $field->input_type,
-                'option_labels' => $this->searchableOptionLabels($field),
+                'option_labels' => $this->answerLabels($field),
             ])
             ->values()
             ->all();
@@ -228,8 +228,8 @@ final class FormAnswersExportService
         }
 
         if ($field['option_labels'] !== []) {
-            if (is_string($value) && array_key_exists($value, $field['option_labels'])) {
-                return $field['option_labels'][$value];
+            if ((is_string($value) || is_int($value)) && array_key_exists((string) $value, $field['option_labels'])) {
+                return $field['option_labels'][(string) $value];
             }
 
             if (is_array($value)) {
@@ -246,6 +246,60 @@ final class FormAnswersExportService
         }
 
         return $this->plainValue($value);
+    }
+
+    /** Resolve metadata labels used to display a selected answer in exports. */
+    private function answerLabels(FormField $field): array
+    {
+        if (FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'scale') {
+            return $this->scaleAnswerLabels($field);
+        }
+
+        return $this->searchableOptionLabels($field);
+    }
+
+    /**
+     * Map labeled scale endpoints and an integer midpoint to export-ready values.
+     *
+     * @return array<string, string>
+     */
+    private function scaleAnswerLabels(FormField $field): array
+    {
+        $metadata = $field->metadata;
+        if ($metadata instanceof Collection) {
+            $metadata = $metadata->all();
+        }
+
+        if (! is_array($metadata)) {
+            return [];
+        }
+
+        $minimum = filter_var($metadata['scaleMin'] ?? null, FILTER_VALIDATE_INT);
+        $maximum = filter_var($metadata['scaleMax'] ?? null, FILTER_VALIDATE_INT);
+        if ($minimum === false || $maximum === false || $minimum >= $maximum || $maximum - $minimum > 4) {
+            return [];
+        }
+
+        $answerLabels = [];
+        foreach ([
+            $minimum => $metadata['minLabel'] ?? null,
+            $maximum => $metadata['maxLabel'] ?? null,
+        ] as $value => $label) {
+            if (is_string($label) && trim($label) !== '') {
+                $answerLabels[(string) $value] = $value.' - '.trim($label);
+            }
+        }
+
+        if (($maximum - $minimum) % 2 === 0) {
+            $midpoint = $minimum + intdiv($maximum - $minimum, 2);
+            $middleLabel = $metadata['middleLabel'] ?? null;
+
+            if (is_string($middleLabel) && trim($middleLabel) !== '') {
+                $answerLabels[(string) $midpoint] = $midpoint.' - '.trim($middleLabel);
+            }
+        }
+
+        return $answerLabels;
     }
 
     /**

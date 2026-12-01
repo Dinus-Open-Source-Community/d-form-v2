@@ -145,6 +145,11 @@ final class FormFieldsRequestValidation
             'fields.*.metadata.policyVersion' => 'nullable|string|max:100',
             'fields.*.metadata.policyUrl' => ['nullable', 'string', 'url:http,https', 'max:2048'],
             'fields.*.metadata.policyText' => 'nullable|string',
+            'fields.*.metadata.scaleMin' => 'nullable|integer',
+            'fields.*.metadata.scaleMax' => 'nullable|integer',
+            'fields.*.metadata.minLabel' => 'nullable|string|max:100',
+            'fields.*.metadata.maxLabel' => 'nullable|string|max:100',
+            'fields.*.metadata.middleLabel' => 'nullable|string|max:100',
             // Integrasi redeem DU pada field kelas: flag, peta opsi→course, dan
             // subset course sistem memakai metadata, bukan kolom baru.
             'fields.*.metadata.du_redeem_enabled' => 'nullable|boolean',
@@ -369,6 +374,53 @@ final class FormFieldsRequestValidation
                                 "fields.{$index}.metadata.duplicatable",
                                 'Consent fields in bundle forms must be answered by each participant.'
                             );
+                        }
+                    }
+
+                    if ($builderType === 'scale') {
+                        if (($field['type'] ?? null) !== 'input') {
+                            $validator->errors()->add(
+                                "fields.{$index}.type",
+                                'Scale fields must use the input API type.'
+                            );
+                        }
+
+                        if (($metadata['type'] ?? null) !== 'number') {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.type",
+                                'Scale fields must use the number input subtype.'
+                            );
+                        }
+
+                        $minimum = filter_var($metadata['scaleMin'] ?? null, FILTER_VALIDATE_INT);
+                        $maximum = filter_var($metadata['scaleMax'] ?? null, FILTER_VALIDATE_INT);
+
+                        if ($minimum === false) {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.scaleMin",
+                                'Scale fields must define an integer minimum.'
+                            );
+                        }
+
+                        if ($maximum === false) {
+                            $validator->errors()->add(
+                                "fields.{$index}.metadata.scaleMax",
+                                'Scale fields must define an integer maximum.'
+                            );
+                        }
+
+                        if ($minimum !== false && $maximum !== false) {
+                            if ($minimum >= $maximum) {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.scaleMax",
+                                    'The scale maximum must be greater than its minimum.'
+                                );
+                            } elseif ($maximum - $minimum + 1 > 5) {
+                                $validator->errors()->add(
+                                    "fields.{$index}.metadata.scaleMax",
+                                    'A scale range cannot contain more than 5 points.'
+                                );
+                            }
                         }
                     }
 

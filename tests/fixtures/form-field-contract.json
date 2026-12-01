@@ -26,7 +26,8 @@
         "url": { "displayOnly": false, "apiType": "input" },
         "address": { "displayOnly": false, "apiType": "input" },
         "yes_no": { "displayOnly": false, "apiType": "input" },
-        "consent": { "displayOnly": false, "apiType": "checkbox" }
+        "consent": { "displayOnly": false, "apiType": "checkbox" },
+        "scale": { "displayOnly": false, "apiType": "input" }
     },
     "apiTypes": ["input", "select", "textarea", "datePicker", "fileUpload", "radio", "checkbox"]
 }
