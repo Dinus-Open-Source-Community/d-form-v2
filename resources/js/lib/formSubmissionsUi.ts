@@ -8,9 +8,12 @@ import {
     FORM_ANSWER_REVIEW_STATUS_BADGES,
     MEMBER_CONFIRMATION_STATUS_BADGES,
     BUNDLE_GROUP_REVIEW_STATUS_BADGES,
+    INVITATION_STATUS_LABELS,
+    LEADER_INVITATION_BADGE,
     registrationRoleLabel as registrationRoleLabelFromMap,
 } from '@/lib/registrationStatusUi';
 import type {
+    IStatusPresentation,
     TBundleGroupReviewStatus,
     TFormAnswerReviewStatus,
     TMemberConfirmationStatus,
@@ -38,10 +41,27 @@ export function submissionFileUrl(value: unknown): string | null {
     return normalizePublicStorageUrl(t);
 }
 
-/** True when admin must not accept until the member confirms (team / bundle). */
-export function submissionAdminAcceptBlocked(sub: {
-    registration_role?: string | null;
-    member_confirmation_status?: string | null;
+/** Badge status undangan satu baris jawaban; `null` untuk pendaftar tunggal (tanpa undangan). */
+export function submissionInvitationBadge(sub: {
+    registration_role?: 'leader' | 'member' | null;
+    member_confirmation_status?: TMemberConfirmationStatus | null;
+}): IStatusPresentation | null {
+    if (sub.registration_role === 'leader') {
+        return LEADER_INVITATION_BADGE;
+    }
+    if (sub.registration_role !== 'member') {
+        return null;
+    }
+
+    const status = sub.member_confirmation_status ?? 'pending';
+
+    return { label: INVITATION_STATUS_LABELS[status], class: MEMBER_CONFIRMATION_STATUS_BADGES[status].class };
+}
+
+/** Baris anggota tim yang belum menerima undangan: tidak bisa dibuka detailnya atau direview. */
+export function submissionRowLocked(sub: {
+    registration_role?: 'leader' | 'member' | null;
+    member_confirmation_status?: TMemberConfirmationStatus | null;
 }): boolean {
     return sub.registration_role === 'member' && sub.member_confirmation_status !== 'accepted';
 }

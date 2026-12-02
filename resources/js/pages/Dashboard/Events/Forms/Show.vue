@@ -319,6 +319,7 @@ onMounted(() => {
                 :purpose="formMetadata.purpose"
                 :has-submissions="hasSubmissions"
                 :du-catalog="duCatalog"
+                :invitation-status-visible="formMetadata.registration_mode === 'team'"
             />
         </template>
 

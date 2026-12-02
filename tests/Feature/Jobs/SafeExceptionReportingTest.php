@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Jobs;
 
-use App\Jobs\DeleteDeclinedInvitationMemberSubmissionJob;
 use App\Jobs\Recruitment\SendRecruitmentApplicationConfirmationJob;
 use App\Jobs\Recruitment\SendRecruitmentNotificationJob;
 use App\Jobs\SendInviteeInvitationDeclinedNoticeJob;
@@ -328,7 +327,6 @@ class SafeExceptionReportingTest extends TestCase
                 'rejected',
                 $declineReason,
             ),
-            new DeleteDeclinedInvitationMemberSubmissionJob('synthetic-form-answer-id'),
         ])->dispatch();
 
         $queuedPayloads = DB::table('jobs')->orderBy('id')->pluck('payload')->all();

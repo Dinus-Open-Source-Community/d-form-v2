@@ -306,8 +306,7 @@ class FormController extends Controller
                 'teamLeaderSubmission.referralRedemption',
                 'duRedeemIssuance',
             ])
-            ->where('form_id', $form->id)
-            ->whereListedForOrganizerParticipantRoster();
+            ->where('form_id', $form->id);
 
         $this->applySubmissionFilters($submissionQuery, $filters);
 
@@ -326,7 +325,6 @@ class FormController extends Controller
         $submissionsCount = $hasActiveSubmissionFilters
             ? FormAnswer::query()
                 ->where('form_id', $form->id)
-                ->whereListedForOrganizerParticipantRoster()
                 ->count()
             : $filteredTotal;
 
