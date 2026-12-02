@@ -275,7 +275,7 @@ final class EventReportingQuery
 
             foreach ($aggregateRows as $row) {
                 $date = CarbonImmutable::parse((string) $row->registration_date, $firstWeekStart->getTimezone());
-                $index = $firstWeekStart->diffInWeeks($date);
+                $index = (int) $firstWeekStart->diffInWeeks($date);
 
                 if ($index >= 0 && $index < count($buckets)) {
                     $counts[$index] += (int) $row->count;

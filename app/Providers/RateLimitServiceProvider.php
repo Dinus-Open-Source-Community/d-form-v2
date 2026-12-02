@@ -135,6 +135,18 @@ class RateLimitServiceProvider extends ServiceProvider
                 ));
         });
 
+        // Kode referral ditulis dari route admin; limiter harus didaftarkan di provider
+        // karena route file tidak dimuat saat route:cache aktif di produksi.
+        RateLimiter::for('form-referral-write', function (Request $request): Limit {
+            return Limit::perMinute((int) config('events.forms.referral.write_rate_limit_per_minute', 30))
+                ->by($request->user()?->id ?? $request->ip());
+        });
+
+        RateLimiter::for('form-referral-check', function (Request $request): Limit {
+            return Limit::perMinute((int) config('events.forms.referral.check_rate_limit_per_minute', 60))
+                ->by($request->user()?->id ?? $request->ip());
+        });
+
         // Issuance manual memanggil API DU: kuota dikunci per admin + submission supaya
         // retry satu jawaban tidak memakan kuota jawaban lain.
         RateLimiter::for('du-issuance', function (Request $request): Limit {
