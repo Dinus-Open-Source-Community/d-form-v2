@@ -98,6 +98,13 @@ const SOURCE: IFormBuilderPaletteCategory[] = [
         fields: [
             { type: 'heading', label: 'Heading', icon: HeadingIcon, description: 'Section title' },
             { type: 'price', label: 'Price', icon: Banknote, description: 'Display-only price block' },
+            {
+                type: 'number',
+                label: 'Currency',
+                icon: Banknote,
+                description: 'Input nominal Rupiah',
+                format: 'currency',
+            },
             { type: 'image', label: 'Image', icon: ImagePlus, description: 'Display-only image block' },
             { type: 'paragraph', label: 'Paragraph', icon: TextCursorInput, description: 'Descriptive text block' },
             { type: 'divider', label: 'Divider', icon: Minus, description: 'Visual separator line' },

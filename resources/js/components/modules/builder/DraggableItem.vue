@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import type { TIconComponent } from '@/types/icons';
-import type { TFormBuilderPalettePreset } from '@/types/form-builder';
+import type { TFormBuilderPaletteFormat, TFormBuilderPalettePreset } from '@/types/form-builder';
 import { GripVertical } from 'lucide-vue-next';
 
 const props = withDefaults(
@@ -10,6 +10,7 @@ const props = withDefaults(
         label: string;
         icon?: TIconComponent;
         description?: string;
+        format?: TFormBuilderPaletteFormat;
         preset?: TFormBuilderPalettePreset;
     }>(),
     { description: '' }
@@ -33,6 +34,7 @@ const onDragStart = (event: DragEvent) => {
             type: props.type,
             label: props.label,
             isNew: true,
+            ...(props.format === undefined ? {} : { format: props.format }),
             ...(props.preset === undefined ? {} : { preset: props.preset }),
         })
     );

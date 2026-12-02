@@ -24,4 +24,12 @@ describe('form builder palette type coverage', () => {
             )
         ).toBe(true);
     });
+
+    it('offers Currency as a number input in the Content category', () => {
+        expect(
+            ALL_FORM_BUILDER_FIELD_TEMPLATES.some(
+                (field) => field.type === 'number' && field.label === 'Currency' && field.format === 'currency'
+            )
+        ).toBe(true);
+    });
 });

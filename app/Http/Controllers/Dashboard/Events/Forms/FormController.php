@@ -25,6 +25,7 @@ use App\Services\Du\DuCourseSyncService;
 use App\Services\Du\DuFormCourseResolver;
 use App\Services\Form\ReferralCodeService;
 use App\Services\Registration\FormAnswerFileStorage;
+use App\Support\FormCurrencyAnswer;
 use App\Support\LegacyFormImage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -293,6 +294,7 @@ class FormController extends Controller
             ->pluck('name')
             ->values()
             ->all();
+        $currencyFieldNames = FormCurrencyAnswer::fieldNames($form->formFields);
 
         $hasActiveSubmissionFilters = $filters['search'] !== null
             || $filters['review_status'] !== null
@@ -331,7 +333,12 @@ class FormController extends Controller
         $paginator = $submissionQuery->paginate($perPage, ['*'], 'page', $page);
 
         $submissions = collect($paginator->items())
-            ->map(fn (FormAnswer $answer) => $this->submissionToInertia($answer, $fileFieldNames, $duContext))
+            ->map(fn (FormAnswer $answer) => $this->submissionToInertia(
+                $answer,
+                $fileFieldNames,
+                $currencyFieldNames,
+                $duContext,
+            ))
             ->values()
             ->all();
 
@@ -894,6 +901,7 @@ class FormController extends Controller
     /**
      *
      * @param  list<string>  $fileFieldNames
+     * @param  list<string>  $currencyFieldNames
      * @param  array{
      *     field: FormField|null,
      *     active: Collection<int, DuCourse>,
@@ -927,8 +935,12 @@ class FormController extends Controller
      * }
      *
      */
-    private function submissionToInertia(FormAnswer $answer, array $fileFieldNames, ?array $duContext): array
-    {
+    private function submissionToInertia(
+        FormAnswer $answer,
+        array $fileFieldNames,
+        array $currencyFieldNames,
+        ?array $duContext,
+    ): array {
         $redemption = $answer->referralRedemption ?? $answer->teamLeaderSubmission?->referralRedemption;
         $referral = $redemption === null ? null : [
             'code' => $redemption->attribution_snapshot['code'] ?? $redemption->referralCode?->code,
@@ -948,10 +960,13 @@ class FormController extends Controller
                     'email' => $answer->user->email,
                 ]
                 : null,
-            'answers' => $this->formAnswerFiles->answerUrls(
-                $answer,
-                is_array($answer->answers) ? $answer->answers : [],
-                $fileFieldNames,
+            'answers' => FormCurrencyAnswer::preservePrecisionForDisplay(
+                $this->formAnswerFiles->answerUrls(
+                    $answer,
+                    is_array($answer->answers) ? $answer->answers : [],
+                    $fileFieldNames,
+                ),
+                $currencyFieldNames,
             ),
             'submitted_at' => $answer->created_at->toISOString(),
             'review_status' => $answer->review_status?->value,

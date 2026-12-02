@@ -77,6 +77,21 @@ async function addDatePaletteField(page: Page, label: string): Promise<Locator> 
     return field;
 }
 
+async function addCurrencyPaletteField(page: Page): Promise<Locator> {
+    await page.getByPlaceholder('Cari komponen…').fill('Currency');
+
+    const paletteField = page
+        .locator('aside[aria-label="Component palette"] [draggable="true"]')
+        .filter({ hasText: 'Currency' });
+    await expect(paletteField).toHaveCount(1);
+    await paletteField.dragTo(page.getByTestId('form-builder-canvas'), { targetPosition: { x: 140, y: 120 } });
+
+    const field = page.locator('.fb-field-row').last();
+    await expect(field).toBeVisible();
+
+    return field;
+}
+
 async function addDateTimeField(page: Page): Promise<Locator> {
     return addDatePaletteField(page, 'Date & Time');
 }
@@ -241,6 +256,45 @@ test.describe('form preview dropdown', () => {
             'aria-checked',
             'false'
         );
+    });
+
+    test('menambahkan Currency dari kategori Content dan mempertahankan formatnya setelah reload', async ({
+        page,
+        fixtureEvent,
+        fixtureForm,
+    }) => {
+        await openBuilder(page, {
+            identity: fixtureEvent,
+            eventId: fixtureEvent.eventId,
+            formId: fixtureForm.primary.formId,
+        });
+        const currencyField = await addCurrencyPaletteField(page);
+
+        await expect(currencyField).toContainText('Currency');
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const editor = page.getByRole('dialog');
+        const formatSelect = editor.getByRole('combobox', { name: 'Format isian' });
+        await expect(formatSelect).toContainText('Nominal Rupiah');
+        await editor.getByRole('button', { name: 'Selesai' }).click();
+        await expect(page.getByTestId('autosave-status')).toContainText('Tersimpan', { timeout: 20_000 });
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForFunction((): boolean => {
+            const container = document.querySelector('#app');
+
+            return container !== null && Reflect.has(container, '__vue_app__');
+        });
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const persistedEditor = page.getByRole('dialog');
+        await expect(persistedEditor.getByRole('combobox', { name: 'Format isian' })).toContainText('Nominal Rupiah');
     });
 
     test('menghapus batas tanggal dan jam yang tidak berlaku saat preset tanggal lahir diaktifkan', async ({

@@ -69,7 +69,7 @@ function isCategoryExpanded(name: string): boolean {
                         <div class="flex flex-col gap-1.5 pt-0.5">
                             <DraggableItem
                                 v-for="f in cat.fields"
-                                :key="f.preset ?? f.type"
+                                :key="f.format ?? f.preset ?? f.type"
                                 v-bind="f"
                                 @drag-start="$emit('paletteDragStart')"
                                 @drag-end="$emit('paletteDragEnd')"

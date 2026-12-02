@@ -157,6 +157,15 @@ describe('parseFormBuilderDragPayload', () => {
         });
     });
 
+    it('retains Currency format only for number palette fields', () => {
+        expect(
+            parseFormBuilderDragPayload('{"isNew":true,"type":"number","label":"Currency","format":"currency"}')
+        ).toEqual({ isNew: true, type: 'number', label: 'Currency', format: 'currency' });
+        expect(
+            parseFormBuilderDragPayload('{"isNew":true,"type":"short_text","label":"Text","format":"currency"}')
+        ).toEqual({ isNew: true, type: 'short_text', label: 'Text' });
+    });
+
     it.each(['', '{bukan json', 'null', '[]', '"teks"'])('menolak payload non-objek %j', (raw: string) => {
         expect(parseFormBuilderDragPayload(raw)).toBeNull();
     });

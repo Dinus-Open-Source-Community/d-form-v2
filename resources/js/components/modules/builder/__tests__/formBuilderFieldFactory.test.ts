@@ -20,4 +20,20 @@ describe('createFormBuilderField', () => {
         expect(field.metadata).not.toHaveProperty('minAge');
         expect(field.metadata).not.toHaveProperty('maxAge');
     });
+
+    it('creates a number field with the Currency format', () => {
+        const field = createFormBuilderField({
+            type: 'number',
+            label: 'Currency',
+            format: 'currency',
+        });
+
+        expect(field).toMatchObject({
+            type: 'number',
+            label: 'Currency',
+            metadata: {
+                rules: { format: 'currency' },
+            },
+        });
+    });
 });

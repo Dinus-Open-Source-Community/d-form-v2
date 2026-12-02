@@ -182,10 +182,14 @@ const FORMAT_OPTIONS: SimpleSelectOption[] = [
     { value: 'nim', label: 'NIM, 5 sampai 20 angka' },
     { value: 'postal_code', label: 'Kode pos, 5 angka' },
 ];
+const NUMBER_FORMAT_OPTIONS: SimpleSelectOption[] = [...FORMAT_OPTIONS, { value: 'currency', label: 'Nominal Rupiah' }];
 
 /** Format isian hanya relevan untuk field teks, angka, dan telepon. */
 const supportsInputFormat = computed<boolean>(() =>
     ['short_text', 'long_text', 'number', 'phone', 'email'].includes(props.field.type)
+);
+const inputFormatOptions = computed<SimpleSelectOption[]>(() =>
+    props.field.type === 'number' ? NUMBER_FORMAT_OPTIONS : FORMAT_OPTIONS
 );
 
 const currentFormat = computed<string>(() => {
@@ -200,6 +204,8 @@ const currentFormat = computed<string>(() => {
 
 /** `none` menghapus kunci agar payload tetap bersih, bukan menyimpan penanda kosong. */
 function setFormat(value: string): void {
+    if (value === 'currency' && props.field.type !== 'number') return;
+
     const rules: Record<string, unknown> =
         props.field.metadata?.rules !== null && typeof props.field.metadata?.rules === 'object'
             ? { ...(props.field.metadata?.rules as Record<string, unknown>) }
@@ -1004,7 +1010,7 @@ function readUploadLimit(value: unknown): number | string | undefined {
                 </p>
                 <SimpleSelect
                     :model-value="currentFormat"
-                    :options="FORMAT_OPTIONS"
+                    :options="inputFormatOptions"
                     aria-label="Format isian"
                     @update:model-value="setFormat"
                 />

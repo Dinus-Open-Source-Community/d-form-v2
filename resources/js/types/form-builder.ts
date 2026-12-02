@@ -8,11 +8,13 @@ export interface IFieldOptionEntry {
 }
 
 export type TFormBuilderPalettePreset = 'birth_date';
+export type TFormBuilderPaletteFormat = 'currency';
 
 export interface IFormBuilderFieldTemplate {
     type: TFormBuilderType;
     label: string;
     preset?: TFormBuilderPalettePreset;
+    format?: TFormBuilderPaletteFormat;
 }
 
 /** A persisted form section used by the dashboard builder and public form flow. */

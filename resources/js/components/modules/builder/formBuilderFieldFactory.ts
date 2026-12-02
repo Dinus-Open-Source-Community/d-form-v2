@@ -35,5 +35,9 @@ export function createFormBuilderField(template: IFormBuilderFieldTemplate): IBu
         field.metadata = { ...field.metadata, validationPreset: 'birth_date', withTime: false };
     }
 
+    if (type === 'number' && template.format === 'currency') {
+        field.metadata = { ...field.metadata, rules: { format: 'currency' } };
+    }
+
     return field;
 }

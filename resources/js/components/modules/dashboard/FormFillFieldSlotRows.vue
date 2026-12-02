@@ -19,6 +19,7 @@ import {
     sanitizeFieldInput,
     type TFieldInputSubtype,
 } from '@/lib/fieldInputPatterns';
+import { normalizeRupiahInput } from '@/lib/formCurrencyInput';
 import { formFillSlotUi } from '@/lib/formFillSlotUi';
 import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
 import { DEFAULT_MULTIPLE_UPLOAD_MAX_FILES, DEFAULT_MULTIPLE_UPLOAD_MAX_TOTAL_SIZE_KB } from '@/lib/uploadValidation';
@@ -75,6 +76,16 @@ const isDateTimeField = computed(
 
 const isBirthDateField = computed(() => props.ctx.metadata(props.field).validationPreset === 'birth_date');
 const birthDateError = computed(() => (isBirthDateField.value ? props.ctx.fieldError(props.storageKey) : undefined));
+const isCurrencyField = computed<boolean>(
+    () =>
+        props.ctx.builderType(props.field) === 'number' &&
+        readRuleSet(props.ctx.metadata(props.field)).format === 'currency'
+);
+const currencyInputDisplayValue = computed(() => normalizeRupiahInput(textAnswer(props.storageKey)).displayValue);
+const currencyFieldError = computed(() => (isCurrencyField.value ? props.ctx.fieldError(props.storageKey) : undefined));
+const currencyInputErrorMessage = computed(
+    () => currencyFieldError.value ?? 'Nominal harus berupa angka bulat tanpa huruf, tanda minus, atau desimal.'
+);
 
 function dateTimeRule(key: 'min_date' | 'max_date'): string | undefined {
     const value = readRuleSet(props.ctx.metadata(props.field))[key];
@@ -235,6 +246,7 @@ const ruleHints = computed<string[]>(() => {
 });
 
 const strictInvalid = computed<boolean>(() => {
+    if (isCurrencyField.value) return Boolean(currencyFieldError.value);
     if (strictSubtype.value === null) return false;
 
     return !isValidFieldInput(strictSubtype.value, textAnswer(props.storageKey));
@@ -255,6 +267,51 @@ function flagBlockedCharacter(): void {
     }, 2200);
 }
 
+function inputEventFrom(event: Event): InputEvent | null {
+    return typeof InputEvent !== 'undefined' && event instanceof InputEvent ? event : null;
+}
+
+function shouldRejectCurrencyInput(value: string, event: InputEvent | null): boolean {
+    const hasRejectedCharacters = normalizeRupiahInput(value).hasRejectedCharacters;
+
+    if (
+        event?.inputType === 'insertText' &&
+        event.data !== null &&
+        /[^0-9]/.test(event.data) &&
+        (event.data.length === 1 || hasRejectedCharacters)
+    ) {
+        return true;
+    }
+
+    if (event?.inputType.startsWith('delete') === true) return false;
+    if (event?.inputType === 'insertText' && event.data !== null && /^\d$/.test(event.data)) return false;
+
+    return hasRejectedCharacters;
+}
+
+function cursorPositionAfterDigits(value: string, digitCount: number): number {
+    if (digitCount <= 0) return 0;
+
+    let digitsSeen = 0;
+    for (let index = 0; index < value.length; index += 1) {
+        if (!/\d/.test(value[index] ?? '')) continue;
+        digitsSeen += 1;
+        if (digitsSeen === digitCount) return index + 1;
+    }
+
+    return value.length;
+}
+
+function updateCurrencyInputDisplay(
+    input: HTMLInputElement,
+    displayValue: string,
+    digitCountBeforeCursor: number
+): void {
+    input.value = displayValue;
+    const caretPosition = cursorPositionAfterDigits(displayValue, digitCountBeforeCursor);
+    input.setSelectionRange(caretPosition, caretPosition);
+}
+
 /**
  * Dipanggil dari event input native, bukan dari v-model: nilai DOM dipaksa sama dengan
  * hasil sanitasi. Tanpa ini, ketikan yang seluruhnya dibuang (mis. "asas") tidak mengubah
@@ -263,6 +320,35 @@ function flagBlockedCharacter(): void {
 function onStrictInputEvent(event: Event): void {
     const input = event.target as HTMLInputElement;
     const subtype = strictSubtype.value;
+    const inputEvent = inputEventFrom(event);
+
+    if (isCurrencyField.value) {
+        const rawValue = input.value;
+        const cursorIndex = input.selectionStart ?? rawValue.length;
+        const digitCountBeforeCursor = rawValue.slice(0, cursorIndex).replace(/\D/g, '').length;
+
+        if (shouldRejectCurrencyInput(rawValue, inputEvent)) {
+            const previousValue = textAnswer(props.storageKey);
+            const previousDisplayValue = normalizeRupiahInput(previousValue).displayValue;
+            updateCurrencyInputDisplay(
+                input,
+                previousDisplayValue,
+                Math.min(digitCountBeforeCursor, previousValue.length)
+            );
+            flagBlockedCharacter();
+            return;
+        }
+
+        const normalized = normalizeRupiahInput(rawValue);
+        updateCurrencyInputDisplay(input, normalized.displayValue, digitCountBeforeCursor);
+        props.ctx.setAnswer(props.storageKey, normalized.canonicalValue);
+
+        if (normalized.canonicalValue !== '') {
+            props.ctx.answerForm.clearErrors(props.storageKey);
+        }
+
+        return;
+    }
 
     if (subtype === null) {
         setTextAnswer(props.storageKey, input.value);
@@ -381,9 +467,11 @@ async function pickFiles(files: File[]): Promise<void> {
                 :inputmode="strictPattern?.inputMode"
                 :placeholder="ctx.getPlaceholder(field)"
                 :maxlength="ctx.maxLengthForField(field) ?? strictPattern?.maxLength"
-                :aria-invalid="strictInvalid"
-                :aria-describedby="strictInvalid ? `${storageKey}-pattern-error` : undefined"
-                :model-value="textAnswer(storageKey)"
+                :aria-invalid="strictInvalid || (isCurrencyField && blockedNotice)"
+                :aria-describedby="
+                    strictInvalid || (isCurrencyField && blockedNotice) ? `${storageKey}-pattern-error` : undefined
+                "
+                :model-value="isCurrencyField ? currencyInputDisplayValue : textAnswer(storageKey)"
                 @input="onStrictInputEvent"
             />
             <p
@@ -392,7 +480,7 @@ async function pickFiles(files: File[]): Promise<void> {
                 class="text-destructive mt-1 text-xs"
                 aria-live="polite"
             >
-                {{ strictPattern?.message }}
+                {{ isCurrencyField ? currencyInputErrorMessage : strictPattern?.message }}
             </p>
             <p
                 v-if="ctx.maxLengthForField(field)"

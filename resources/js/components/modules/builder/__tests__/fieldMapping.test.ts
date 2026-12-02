@@ -624,6 +624,21 @@ describe('subtype identitas: nik, nim, kode pos', () => {
         expect(backend?.metadata).toMatchObject({ rules: { format: 'number' } });
     });
 
+    it('serializes Currency as a number input with its format metadata', () => {
+        const [backend] = toBackendFields([
+            builderField({ type: 'number', metadata: { rules: { format: 'currency' } } }),
+        ]);
+
+        expect(backend).toMatchObject({
+            type: 'input',
+            metadata: {
+                type: 'number',
+                builderType: 'number',
+                rules: { format: 'currency' },
+            },
+        });
+    });
+
     it('keeps the required rule when serializing an identity subtype', () => {
         const [backend] = toBackendFields([builderField({ type: 'nik', required: true })]);
 

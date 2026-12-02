@@ -85,6 +85,13 @@ export type TFormFillAnswerValue = string | string[] | File | File[] | null;
 
 export type TFormFillAnswerMap = Record<string, TFormFillAnswerValue>;
 
+/** Canonical answer and display state for a rupiah amount while a participant types. */
+export interface IFormCurrencyInputValue {
+    canonicalValue: string;
+    displayValue: string;
+    hasRejectedCharacters: boolean;
+}
+
 /** One row in checkbox / radio / dropdown image+label choices on the fill page */
 export type TFormFillOptionRow = { type: 'text' | 'image'; label: string; imageSrc?: string };
 

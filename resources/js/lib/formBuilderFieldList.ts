@@ -1,7 +1,11 @@
 import { isRecord } from '@/lib/isRecord';
 import { isFormBuilderFieldType } from '@/lib/formBuilderFieldType';
 import { createShortId, createUuid } from '@/lib/uuid';
-import type { IFormBuilderFieldTemplate, TFormBuilderPalettePreset } from '@/types/form-builder';
+import type {
+    IFormBuilderFieldTemplate,
+    TFormBuilderPaletteFormat,
+    TFormBuilderPalettePreset,
+} from '@/types/form-builder';
 
 /**
  * Operasi daftar field form builder yang dipakai `useFormBuilderWorkspace`.
@@ -26,6 +30,7 @@ export interface IFormBuilderFieldDragPayload {
     type?: TFormBuilderType;
     label?: string;
     preset?: TFormBuilderPalettePreset;
+    format?: TFormBuilderPaletteFormat;
 }
 
 /** Akses daftar field yang dimiliki pemanggil (mis. `Ref` milik hook). */
@@ -93,6 +98,7 @@ export function parseFormBuilderDragPayload(raw: string): IFormBuilderFieldDragP
     if (isFormBuilderFieldType(parsed.type)) payload.type = parsed.type;
     if (typeof parsed.label === 'string') payload.label = parsed.label;
     if (payload.type === 'date' && parsed.preset === 'birth_date') payload.preset = 'birth_date';
+    if (payload.type === 'number' && parsed.format === 'currency') payload.format = 'currency';
 
     return payload;
 }

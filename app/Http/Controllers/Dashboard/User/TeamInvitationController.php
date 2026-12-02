@@ -18,6 +18,7 @@ use App\Services\Registration\EventRegistrationCounter;
 use App\Services\Registration\FormAnswerFileStorage;
 use App\Services\Registration\FormAnswerInputMapper;
 use App\Services\Registration\TeamRegistrationSubmitter;
+use App\Support\FormCurrencyAnswer;
 use App\Support\FormFieldTypeMapping;
 use App\Support\SecretAnswerInput;
 use Illuminate\Http\RedirectResponse;
@@ -89,7 +90,10 @@ class TeamInvitationController extends Controller
                 'title' => $form->title,
             ],
             'fields'      => $fields,
-            'answers'     => $this->formAnswerFiles->answerUrls($answer, $answers, $fileFieldNames),
+            'answers'     => FormCurrencyAnswer::preservePrecisionForDisplay(
+                $this->formAnswerFiles->answerUrls($answer, $answers, $fileFieldNames),
+                FormCurrencyAnswer::fieldNames($form->formFields),
+            ),
             'leader'      => [
                 'name'  => $leaderUser?->name ?? '',
                 'email' => $leaderUser?->email ?? '',

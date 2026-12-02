@@ -37,6 +37,10 @@ interface IAnswerSnapshot {
     answerKeys: string[];
 }
 
+interface ICurrencyAnswerSnapshot {
+    value: number | null;
+}
+
 interface ISubmitResult {
     status: number;
     locationPath: string;
@@ -158,6 +162,18 @@ function addBirthDateField(formId: string): void {
     ]);
 }
 
+function addCurrencyField(formId: string): void {
+    runArtisanCommand([
+        'tinker',
+        '--execute',
+        `$form=App\\Models\\Form::findOrFail(${phpString(formId)});` +
+            `$form->formFields()->create([` +
+            `'label'=>'Nominal','name'=>'currency_amount','input_type'=>'input','order'=>3,` +
+            `'metadata'=>['type'=>'number','builderType'=>'number','rules'=>['required'=>true,'format'=>'currency','max'=>2000000]]` +
+            `]);`,
+    ]);
+}
+
 function cleanupFixture(fixture: IFixture): void {
     const userIds = fixture.users.map((user: IFixtureUser): string => phpString(user.id)).join(',');
 
@@ -192,6 +208,14 @@ function readAnswers(formId: string): IAnswerSnapshot {
         `]);`;
 
     return JSON.parse(runArtisanCommand(['tinker', '--execute', command])) as IAnswerSnapshot;
+}
+
+function readCurrencyAnswer(formId: string): ICurrencyAnswerSnapshot {
+    const command =
+        `$answer=App\\Models\\FormAnswer::where('form_id',${phpString(formId)})->first();` +
+        `echo json_encode(['value'=>$answer===null?null:($answer->answers['currency_amount'] ?? null)]);`;
+
+    return JSON.parse(runArtisanCommand(['tinker', '--execute', command])) as ICurrencyAnswerSnapshot;
 }
 
 function answerCount(formId: string): number {
@@ -456,6 +480,42 @@ test.describe('AUDIT-P1-004 form submission request boundary', () => {
             await expect(page).toHaveURL(/\/forms\/[^/]+\/fill/);
             await expect(page.getByText(/maksimal 100 karakter/i).first()).toBeVisible();
             expect(answerCount(fixture.formId)).toBe(0);
+        } finally {
+            cleanupFixture(fixture);
+        }
+    });
+
+    test('currency input groups rupiah, rejects invalid forms, and submits canonical digits', async ({ page }) => {
+        const fixture = createFixture('single');
+
+        try {
+            addCurrencyField(fixture.formId);
+            await page.goto(fixture.fillPath);
+            await page.locator('#full_name').fill('Jane Doe');
+            await page.locator('#email_contact').fill('jane.doe@example.test');
+
+            const amount = page.locator('#currency_amount');
+            await amount.fill('1250000');
+            await expect(amount).toHaveValue('1.250.000');
+
+            await amount.fill('-1250000');
+            await expect(amount).toHaveValue('1.250.000');
+            await expect(page.getByText(/angka bulat.*minus.*desimal/i)).toBeVisible();
+
+            await amount.fill('1250000.50');
+            await expect(amount).toHaveValue('1.250.000');
+            await expect(page.getByText(/angka bulat.*minus.*desimal/i)).toBeVisible();
+
+            await amount.fill('2000001');
+            await expect(amount).toHaveValue('2.000.001');
+            await submitForm(page);
+            await expect(page).toHaveURL(/\/forms\/[^/]+\/fill/);
+            expect(answerCount(fixture.formId)).toBe(0);
+
+            await page.locator('#currency_amount').fill('1250000');
+            await submitForm(page);
+            await expect(page).toHaveURL(/\/admin\/events\//);
+            expect(readCurrencyAnswer(fixture.formId).value).toBe(1_250_000);
         } finally {
             cleanupFixture(fixture);
         }

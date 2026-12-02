@@ -7,8 +7,9 @@ import { extractFormAnswerFileUrl } from '@/lib/formAnswerFileUrl';
 import { Button } from '@/components/ui/button';
 import FileTypeTile from '@/components/core/FileTypeTile.vue';
 import { getFormFieldOptionRows, formFieldApiType, formFieldBuilderType } from '@/lib/formFieldOptions';
-import { readFieldMetadata, readMetaBoolean } from '@/lib/formFieldMetadata';
+import { readFieldMetadata, readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
 import { formatDateTime } from '@/lib/dateTime';
+import { formatRupiahPrice } from '@/lib/formatRupiahPrice';
 import { cn } from '@/lib/utils';
 import { Download, ExternalLink, Image as ImageIcon, X } from 'lucide-vue-next';
 
@@ -190,6 +191,19 @@ const birthDateAnswer = computed((): string | null => {
     if (typeof props.value !== 'string' || props.value.trim() === '') return '—';
 
     return formatDateTime({ value: props.value, variant: 'date-long' }) || '—';
+});
+const currencyAnswer = computed((): string | null => {
+    if (!props.field || formFieldApiType(props.field) !== 'input' || formFieldBuilderType(props.field) !== 'number') {
+        return null;
+    }
+    if (readRuleSet(readFieldMetadata(props.field)).format !== 'currency') return null;
+    if (props.value === null || props.value === '') return '—';
+    if (typeof props.value === 'number') {
+        return Number.isSafeInteger(props.value) && props.value >= 0 ? formatRupiahPrice(props.value) : plainText();
+    }
+    if (typeof props.value === 'string') return formatRupiahPrice(props.value);
+
+    return plainText();
 });
 
 const treatsAsFile = computed((): boolean => {
@@ -614,6 +628,13 @@ const attachmentKindLabel = computed((): string => {
             class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
         >
             {{ birthDateAnswer }}
+        </p>
+
+        <p
+            v-else-if="currencyAnswer !== null"
+            class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
+        >
+            {{ currencyAnswer }}
         </p>
 
         <p v-else class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap">
