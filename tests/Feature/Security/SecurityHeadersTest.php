@@ -3,7 +3,7 @@
 namespace Tests\Feature\Security;
 
 use App\Http\Middleware\SecurityHeaders;
-use App\Providers\AppServiceProvider;
+use App\Providers\SecurityServiceProvider;
 use Closure;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Foundation\Http\Kernel as FoundationHttpKernel;
@@ -304,7 +304,7 @@ class SecurityHeadersTest extends TestCase
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessageMatches('/SESSION_SECURE_COOKIE/');
 
-            (new AppServiceProvider($this->app))->boot();
+            (new SecurityServiceProvider($this->app))->boot();
         });
     }
 
