@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Dashboard\Events;
 
-use App\Enums\EventFormVisibility;
 use App\Enums\EventStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\IndexEventRequest;
@@ -11,13 +10,15 @@ use App\Http\Requests\StoreEventRequest;
 use App\Http\Requests\UpdateEventRequest;
 use App\Http\Requests\UpdateEventStatusRequest;
 use App\Http\Resources\EventResource;
+use App\Http\Controllers\Dashboard\Events\Forms\FormShareLinkController;
 use App\Models\Event;
 use App\Models\Form;
-use App\Models\FormField;
 use App\Services\Event\EventCategoryOptionService;
 use App\Services\Event\EventService;
 use App\Services\Event\EventSessionOptionService;
-use App\Support\FormFieldTypeMapping;
+use App\Services\Form\FormPayloadSerializer;
+use App\Services\Form\FormProvisioner;
+use App\Services\Form\FormPurposeRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -29,6 +30,8 @@ class EventController extends Controller
         private readonly EventService $eventService,
         private readonly EventCategoryOptionService $eventCategoryOptionService,
         private readonly EventSessionOptionService $eventSessionOptionService,
+        private readonly FormProvisioner $formProvisioner,
+        private readonly FormPayloadSerializer $formPayloads,
     ) {
     }
 
@@ -61,7 +64,10 @@ class EventController extends Controller
 
         if ($draftId !== null) {
             $event = Event::query()
-                ->with(['forms.formFields' => fn ($q) => $q->orderBy('order')])
+                ->with([
+                    'forms.formFields' => fn ($q) => $q->orderBy('order'),
+                    'forms.formSessions' => fn ($q) => $q->withCount('attendances')->orderBy('session_date')->orderBy('id'),
+                ])
                 ->findOrFail($draftId);
 
             $this->authorize('update', $event);
@@ -88,16 +94,13 @@ class EventController extends Controller
             // Klien wizard (Inertia/fetch JSON): pastikan draft punya satu form
             // default agar step forms (autosave fields) punya form id untuk POST fields.
             if ($event->forms()->count() === 0) {
-                $event->forms()->create([
-                    'title' => '',
-                    'description' => '',
-                    'success_content' => null,
-                    'closed_at' => null,
-                    'visible_for' => [EventFormVisibility::Public->value],
-                    'banner_url' => null,
-                    'banner_caption' => null,
-                    'metadata' => null,
-                ]);
+                // Bentuk form draf harus sama dengan FormController@storeDraft: satu
+                // provisioner, bukan array default kedua.
+                $this->formProvisioner->provisionDraft(
+                    $event,
+                    $request->user() ?? abort(403),
+                    FormPurposeRules::prefill($request->input('purpose'), $request->input('mode')),
+                );
             }
 
             // Non-Inertia caller (plain fetch/axios, Accept: application/json)
@@ -270,44 +273,19 @@ class EventController extends Controller
             (new EventResource($event))->resolve(request()),
             [
                 'forms' => $event->forms
-                    ->map(fn (Form $form) => $this->draftFormPayload($form))
+                    ->map(fn (Form $form): array => array_merge(
+                        $this->formPayloads->form($form),
+                        [
+                            'fields' => $this->formPayloads->fields($form),
+                            'form_share' => FormShareLinkController::payload($event, $form),
+                            'referral' => $this->formPayloads->referral($form),
+                            'sessions' => $this->formPayloads->sessions($form),
+                        ],
+                    ))
                     ->values()
                     ->all(),
             ]
         );
-    }
-
-    /**
-     *
-     * @return array<string, mixed>
-     *
-     */
-    private function draftFormPayload(Form $form): array
-    {
-        $meta = $form->metadata;
-        if (! is_array($meta)) {
-            $meta = $meta instanceof \Illuminate\Support\Collection ? $meta->all() : (array) $meta;
-        }
-
-        return [
-            'id' => $form->id,
-            'title' => $form->title,
-            'description' => $form->description,
-            'success_content' => $form->success_content,
-            'closed_at' => $form->closed_at?->format('Y-m-d\TH:i'),
-            'visible_for' => collect($form->visible_for ?? [])
-                ->map(fn ($v) => $v instanceof EventFormVisibility ? $v->value : $v)
-                ->values()
-                ->all(),
-            'event_id' => $form->event_id,
-            'banner_url' => $form->banner_url,
-            'banner_caption' => $form->banner_caption,
-            'metadata' => $meta,
-            'fields' => $form->formFields
-                ->map(fn (FormField $f) => FormFieldTypeMapping::fieldToInertia($f))
-                ->values()
-                ->all(),
-        ];
     }
 
     /**

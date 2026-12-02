@@ -38,7 +38,7 @@ class FormSessionController extends Controller
             ]);
         });
 
-        return redirect()->route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]);
+        return back();
     }
 
     public function destroy(Event $event, Form $form, FormSession $session): RedirectResponse
@@ -53,7 +53,7 @@ class FormSessionController extends Controller
 
         $session->delete();
 
-        return redirect()->route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]);
+        return back();
     }
 
     private function guardForm(Event $event, Form $form): void

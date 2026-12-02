@@ -53,8 +53,8 @@ test('undo dan redo mengembalikan perubahan pada halaman builder', async ({ page
     try {
         await openBuilder(page, form.eventId, form.formId);
 
-        const undo = page.getByRole('button', { name: 'Undo perubahan' });
-        const redo = page.getByRole('button', { name: 'Redo perubahan' });
+        const undo = page.getByRole('button', { name: 'Urungkan' });
+        const redo = page.getByRole('button', { name: 'Ulangi' });
         const title = page.locator('#f-title');
 
         await expect(undo).toBeDisabled();
@@ -72,6 +72,18 @@ test('undo dan redo mengembalikan perubahan pada halaman builder', async ({ page
         await expect(redo).toBeEnabled();
         await redo.click();
         await expect(title).toHaveValue('Judul Sebelum Undo');
+
+        // Header settings juga masuk riwayat: visibilitas yang diubah bisa di-undo.
+        await page.getByRole('tab', { name: /pengaturan form/i }).click();
+        const publicOption = page.getByRole('button', { name: 'Public', exact: true });
+        await expect(publicOption).toHaveAttribute('aria-pressed', 'true');
+
+        await publicOption.click();
+        await expect(publicOption).toHaveAttribute('aria-pressed', 'false');
+        await page.waitForTimeout(1_000);
+
+        await undo.click();
+        await expect(publicOption).toHaveAttribute('aria-pressed', 'true');
     } finally {
         cleanupOwnerFixture(form.identity);
     }

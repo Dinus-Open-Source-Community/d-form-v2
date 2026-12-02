@@ -72,11 +72,12 @@ class FormPurposeRulesTest extends TestCase
         }
     }
 
-    public function test_d_kelas_purpose_cannot_be_changed_later(): void
+    public function test_d_kelas_purpose_can_change_later(): void
     {
-        $this->expectException(ValidationException::class);
+        $metadata = FormPurposeRules::apply(['purpose' => 'feedback'], 'd_kelas');
 
-        FormPurposeRules::apply(['purpose' => 'feedback'], 'd_kelas');
+        $this->assertSame('feedback', $metadata['purpose']);
+        $this->assertSame('single', $metadata['registration_mode']);
     }
 
     public function test_d_kelas_stays_d_kelas(): void

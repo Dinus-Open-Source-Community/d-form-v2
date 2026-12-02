@@ -9,3 +9,11 @@ export interface IFormSubmissionQuery {
     review_status: TFormAnswerReviewStatus | null;
     referral: TSubmissionReferralFilter | null;
 }
+
+/** Metadata satu halaman jawaban; `submissions` berisi satu halaman saja. */
+export interface ISubmissionsPagination {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+}

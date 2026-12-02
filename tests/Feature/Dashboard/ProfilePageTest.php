@@ -22,6 +22,8 @@ class ProfilePageTest extends TestCase
             'services.google.client_secret' => 'google-client-secret',
             'services.github.client_id' => 'github-client-id',
             'services.github.client_secret' => 'github-client-secret',
+            'services.doscom-sso.client_id' => null,
+            'services.doscom-sso.client_secret' => null,
         ]);
     }
 
@@ -35,7 +37,7 @@ class ProfilePageTest extends TestCase
             ->assertInertia(
                 fn (Assert $page) => $page
                 ->component('Dashboard/Profile')
-                ->has('connections', 2)
+                ->has('connections', 3)
                 ->where('connections.0.provider', 'google')
                 ->where('connections.0.connected', true)
                 ->where('connections.0.can_disconnect', true)
@@ -44,6 +46,10 @@ class ProfilePageTest extends TestCase
                 ->where('connections.1.connected', false)
                 ->where('connections.1.can_disconnect', false)
                 ->where('connections.1.configured', true)
+                ->where('connections.2.provider', 'doscom-sso')
+                ->where('connections.2.connected', false)
+                ->where('connections.2.can_disconnect', false)
+                ->where('connections.2.configured', false)
             );
     }
 

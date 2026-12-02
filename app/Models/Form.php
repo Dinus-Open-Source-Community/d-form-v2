@@ -130,9 +130,15 @@ class Form extends Model
             return true;
         }
 
+        // Siapa pun yang lolos EventPolicy@update boleh membuka draft; policy sudah
+        // memberi bypass super-admin untuk event milik user lain.
+        if ($viewer !== null && $viewer->hasRole('super-admin')) {
+            return true;
+        }
+
         $viewerId = $viewer?->id;
 
-        if (! self::viewerOwnsEvent($event, $viewerId)) {
+        if (! self::viewerOwnsEvent($event, $viewer)) {
             return false;
         }
 
@@ -144,10 +150,16 @@ class Form extends Model
     }
 
     /** Shared ownership predicate for admin lists, draft access, and draft creation. */
-    public static function viewerOwnsEvent(Event $event, int|string|null $viewerId): bool
+    public static function viewerOwnsEvent(Event $event, User|int|string|null $viewer): bool
     {
+        $viewerId = $viewer instanceof User ? $viewer->id : $viewer;
+
         if ($viewerId === null) {
             return false;
+        }
+
+        if ($viewer instanceof User && $viewer->hasRole('super-admin')) {
+            return true;
         }
 
         return $event->created_by === null || $event->created_by === $viewerId;

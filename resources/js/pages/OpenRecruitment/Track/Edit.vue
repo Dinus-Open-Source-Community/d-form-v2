@@ -70,6 +70,9 @@ const form = useForm({
     twibbon_url: props.application.twibbon_url ?? '',
 });
 
+/** Placeholder URL dipisah dari template: vue-tsc salah menafsirkan `://` di atribut statis. */
+const urlPlaceholder = 'https://...';
+
 const semesterOptions: SimpleSelectOption[] = [
     { value: '1', label: 'Semester 1' },
     { value: '3', label: 'Semester 3' },
@@ -457,7 +460,7 @@ function onPortfolioTypeKeydown(event: KeyboardEvent): void {
                         <Input
                             v-if="form.portfolio_type === 'url'"
                             v-model="form.portfolio_url"
-                            placeholder="https://..."
+                            :placeholder="urlPlaceholder"
                             aria-label="URL portfolio"
                         />
                         <div v-else-if="form.portfolio_type === 'file'" class="space-y-1">
@@ -515,7 +518,7 @@ function onPortfolioTypeKeydown(event: KeyboardEvent): void {
                             id="twibbon_url"
                             v-model="form.twibbon_url"
                             type="url"
-                            placeholder="https://..."
+                            :placeholder="urlPlaceholder"
                             required
                         />
                         <p class="text-muted-foreground text-xs">

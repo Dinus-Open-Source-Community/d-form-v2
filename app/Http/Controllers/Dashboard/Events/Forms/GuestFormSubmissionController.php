@@ -37,6 +37,10 @@ final class GuestFormSubmissionController extends Controller
                 guestTokenHash: GuestFormToken::hash($token),
             ));
         } catch (ValidationException $exception) {
+            if ($request->expectsJson()) {
+                throw $exception;
+            }
+
             return redirect()->route('dashboard.events.forms.fill', compact('event', 'form'))
                 ->withErrors($exception->errors())
                 ->withInput(SecretAnswerInput::flashable($request, $fields, 0));

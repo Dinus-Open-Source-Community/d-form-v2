@@ -58,6 +58,12 @@ final readonly class FixtureIdentity
         return $this->marker.'@e2e.invalid';
     }
 
+    /** Email anggota tim fixture; sufiks indeks menjaga tiap anggota unik dalam satu marker. */
+    public function memberEmail(int $index): string
+    {
+        return $this->marker.'-m'.$index.'@e2e.invalid';
+    }
+
     /** Judul/label ber-marker memakai sufiks ` [<marker>]`. */
     public function suffixed(string $value): string
     {

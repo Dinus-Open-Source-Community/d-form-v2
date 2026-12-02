@@ -125,6 +125,31 @@ class FormAnswersExportTest extends TestCase
         $this->assertStringContainsString('cv-alice.pdf', $content);
     }
 
+    public function test_display_only_fields_are_omitted_from_csv_export(): void
+    {
+        $owner = $this->admin();
+        $event = $this->eventOwnedBy($owner);
+        $form = $this->form($event);
+        $this->fields($form);
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'input',
+            'name' => 'intro_heading',
+            'label' => 'Introduction',
+            'order' => 0,
+            'metadata' => ['builderType' => 'heading'],
+        ]);
+
+        $response = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-csv', ['event' => $event, 'form' => $form]));
+
+        $response->assertOk();
+        $content = $response->streamedContent();
+
+        $this->assertStringContainsString('Nama Lengkap', $content);
+        $this->assertStringNotContainsString('Introduction', $content);
+    }
+
     public function test_owner_can_export_answers_zip_with_one_folder_per_submitter_and_all_files(): void
     {
         $owner = $this->admin();
@@ -208,6 +233,125 @@ class FormAnswersExportTest extends TestCase
 
             self::assertContains('001 - Nama Tamu - guest@example.test/', $names);
             self::assertStringContainsString('Nama Tamu', (string) $zip->getFromName('jawaban.csv'));
+        } finally {
+            $zip->close();
+            @unlink($copy);
+        }
+    }
+
+    public function test_date_range_and_multi_date_answers_are_readable_in_exports(): void
+    {
+        $owner = $this->admin();
+        $event = $this->eventOwnedBy($owner);
+        $form = $this->form($event);
+        $user = $this->member();
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'period',
+            'label' => 'Periode',
+            'order' => 1,
+            'metadata' => ['builderType' => 'date', 'range' => true],
+        ]);
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'dates',
+            'label' => 'Tanggal pilihan',
+            'order' => 2,
+            'metadata' => ['builderType' => 'date', 'multiple' => true],
+        ]);
+        FormAnswer::factory()->create([
+            'form_id' => $form->id,
+            'user_id' => $user->id,
+            'answers' => [
+                'period' => ['2026-04-01', '2026-04-30'],
+                'dates' => ['2026-04-03', '2026-04-15'],
+            ],
+        ]);
+
+        $csvResponse = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-csv', ['event' => $event, 'form' => $form]));
+        $csvResponse->assertOk();
+        $this->assertStringContainsString('2026-04-01 | 2026-04-30', $csvResponse->streamedContent());
+        $this->assertStringContainsString('2026-04-03 | 2026-04-15', $csvResponse->streamedContent());
+
+        $zipResponse = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-zip', ['event' => $event, 'form' => $form]));
+        $zipResponse->assertOk();
+
+        $copy = tempnam(sys_get_temp_dir(), 'dform-test-date-range-');
+        self::assertNotFalse($copy);
+        copy($zipResponse->baseResponse->getFile()->getPathname(), $copy);
+
+        $zip = new ZipArchive();
+        self::assertTrue($zip->open($copy) === true);
+
+        try {
+            $this->assertStringContainsString(
+                '2026-04-01 | 2026-04-30',
+                (string) $zip->getFromName('jawaban.csv'),
+            );
+            $this->assertStringContainsString(
+                '2026-04-03 | 2026-04-15',
+                (string) $zip->getFromName('jawaban.csv'),
+            );
+        } finally {
+            $zip->close();
+            @unlink($copy);
+        }
+    }
+
+    public function test_searchable_dropdown_exports_the_option_label_instead_of_its_id(): void
+    {
+        $owner = $this->admin();
+        $event = $this->eventOwnedBy($owner);
+        $form = $this->form($event);
+        $user = $this->member();
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'selectInput',
+            'name' => 'major',
+            'label' => 'Program studi',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'dropdown',
+                'searchable' => true,
+                'optionChoices' => [
+                    ['id' => 'option-cs', 'label' => 'Teknik Informatika'],
+                    ['id' => 'option-is', 'label' => 'Sistem Informasi'],
+                ],
+            ],
+        ]);
+        FormAnswer::factory()->create([
+            'form_id' => $form->id,
+            'user_id' => $user->id,
+            'answers' => ['major' => 'option-is'],
+        ]);
+
+        $csvResponse = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-csv', ['event' => $event, 'form' => $form]));
+        $csvResponse->assertOk();
+        $this->assertStringContainsString('Sistem Informasi', $csvResponse->streamedContent());
+        $this->assertStringNotContainsString('option-is', $csvResponse->streamedContent());
+
+        $zipResponse = $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.answers-zip', ['event' => $event, 'form' => $form]));
+        $zipResponse->assertOk();
+
+        $copy = tempnam(sys_get_temp_dir(), 'dform-test-searchable-dropdown-');
+        self::assertNotFalse($copy);
+        copy($zipResponse->baseResponse->getFile()->getPathname(), $copy);
+
+        $zip = new ZipArchive();
+        self::assertTrue($zip->open($copy) === true);
+
+        try {
+            $csv = (string) $zip->getFromName('jawaban.csv');
+            $this->assertStringContainsString('Sistem Informasi', $csv);
+            $this->assertStringNotContainsString('option-is', $csv);
         } finally {
             $zip->close();
             @unlink($copy);

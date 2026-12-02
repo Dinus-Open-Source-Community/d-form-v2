@@ -19,8 +19,10 @@ const props = withDefaults(
     defineProps<{
         field: IBuilderField;
         isSelected?: boolean;
+        /** Mode pratinjau: tanpa trigger drawer, aksi gandakan/hapus, dan label tipe. */
+        readonly?: boolean;
     }>(),
-    { isSelected: false }
+    { isSelected: false, readonly: false }
 );
 
 /**
@@ -176,7 +178,7 @@ function builderImageAlt(f: IBuilderField): string {
         />
 
         <div class="pointer-events-none">
-            <div class="flex items-center gap-2.5 px-4 pt-2 sm:px-5">
+            <div v-if="!readonly" class="flex items-center gap-2.5 px-4 pt-2 sm:px-5">
                 <span
                     class="grid size-7 shrink-0 place-items-center rounded-md"
                     :class="FIELD_TONE_CHIP_CLASS[config.tone]"

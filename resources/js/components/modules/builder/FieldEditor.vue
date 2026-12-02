@@ -41,7 +41,7 @@ import { Info, Plus, X } from 'lucide-vue-next';
 const props = withDefaults(
     defineProps<{
         field: IBuilderField;
-        /** Endpoint `POST {form}/images`. Kosong = unggah belum tersedia (mis. demo builder). */
+        /** Endpoint `POST {form}/images`. Kosong = unggah belum tersedia (mis. draf belum siap). */
         uploadUrl?: string;
         /** Tampilkan integrasi redeem DU; hanya builder form asli yang mengaktifkan. */
         allowDuIntegration?: boolean;

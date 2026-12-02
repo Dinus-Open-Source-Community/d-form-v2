@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-vue-next';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import UserAvatarFallback from '@/components/core/UserAvatarFallback.vue';
-import { submissionReviewBadge } from '@/lib/formSubmissionsUi';
+import { submissionInvitationBadge, submissionReviewBadge, submissionRowLocked } from '@/lib/formSubmissionsUi';
 import { duIssuanceBadge } from '@/lib/duSubmissionUi';
 import { formatDateTime } from '@/lib/dateTime';
 import { userAvatarSeed } from '@/lib/userAvatarFallback';
@@ -13,6 +13,8 @@ const props = defineProps<{
     selectedSubmissionIds: ReadonlySet<string>;
     /** Baris bisa dipilih untuk bulk review; D-Kelas mematikan kontrol ini. */
     selectable: boolean;
+    /** True untuk form mode tim: tampilkan badge status undangan anggota. */
+    invitationStatusVisible?: boolean;
 }>();
 const emit = defineEmits<{
     detail: [submission: IFormSubmission];
@@ -24,13 +26,14 @@ function isInteractiveTarget(target: EventTarget | null): boolean {
 }
 
 function openRowFromClick(event: MouseEvent, submission: IFormSubmission): void {
-    if (isInteractiveTarget(event.target)) return;
+    if (submissionRowLocked(submission) || isInteractiveTarget(event.target)) return;
     emit('detail', submission);
 }
 
 function openRowFromKeyboard(event: KeyboardEvent, submission: IFormSubmission): void {
     if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
     event.preventDefault();
+    if (submissionRowLocked(submission)) return;
     emit('detail', submission);
 }
 </script>
@@ -38,14 +41,21 @@ function openRowFromKeyboard(event: KeyboardEvent, submission: IFormSubmission):
 <template>
     <ul
         data-testid="form-answer-mobile-list"
-        class="divide-border/60 border-border/70 bg-card divide-y overflow-hidden rounded-2xl border"
+        class="divide-border/60 border-border/70 bg-card shrink-0 divide-y overflow-hidden rounded-2xl border"
     >
         <li
             v-for="(submission, index) in submissions"
             :key="submission.id"
-            tabindex="0"
-            :aria-label="`Lihat detail jawaban nomor ${index + 1} dari ${submission.user?.name ?? 'pengirim'}`"
-            class="hover:bg-muted/30 focus-visible:ring-ring relative flex min-h-[72px] items-center gap-2.5 px-3 py-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+            :tabindex="submissionRowLocked(submission) ? -1 : 0"
+            :aria-label="
+                submissionRowLocked(submission)
+                    ? undefined
+                    : `Lihat detail jawaban nomor ${index + 1} dari ${submission.user?.name ?? 'pengirim'}`
+            "
+            :class="[
+                'focus-visible:ring-ring relative flex min-h-[72px] items-center gap-2.5 px-3 py-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset',
+                submissionRowLocked(submission) ? '' : 'hover:bg-muted/30',
+            ]"
             @click="openRowFromClick($event, submission)"
             @keydown="openRowFromKeyboard($event, submission)"
         >
@@ -79,6 +89,16 @@ function openRowFromKeyboard(event: KeyboardEvent, submission: IFormSubmission):
                     >
                         {{ submissionReviewBadge(submission.review_status).label }}
                     </Badge>
+                    <Badge
+                        v-if="props.invitationStatusVisible && submissionInvitationBadge(submission)"
+                        variant="outline"
+                        :class="[
+                            'shrink-0 px-1.5 text-[10px] font-medium',
+                            submissionInvitationBadge(submission)?.class,
+                        ]"
+                    >
+                        {{ submissionInvitationBadge(submission)?.label }}
+                    </Badge>
                     <span
                         v-if="submission.du?.issuance?.status === 'issued' && submission.du.issuance.code"
                         :title="submission.du.issuance.code"
@@ -95,7 +115,11 @@ function openRowFromKeyboard(event: KeyboardEvent, submission: IFormSubmission):
                     </Badge>
                 </span>
             </span>
-            <ChevronRight class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
+            <ChevronRight
+                v-if="!submissionRowLocked(submission)"
+                class="text-muted-foreground size-4 shrink-0"
+                aria-hidden="true"
+            />
         </li>
     </ul>
 </template>

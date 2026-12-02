@@ -128,6 +128,22 @@ async function openShowEditor(page: Page, eventId: string, formId: string): Prom
 
     try {
         await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
+        // Tunggu hidrasi controller: input SSR kosong sampai snapshot server diterapkan.
+        await page.waitForFunction(
+            (): boolean => {
+                const input = document.querySelector('#f-title');
+                const app = document.querySelector('#app');
+
+                return (
+                    input instanceof HTMLInputElement &&
+                    input.value !== '' &&
+                    app !== null &&
+                    Reflect.has(app, '__vue_app__')
+                );
+            },
+            undefined,
+            { timeout: 20_000 }
+        );
     } catch (error) {
         const body = await page
             .locator('body')
@@ -246,16 +262,16 @@ test.describe('AUDIT-P1-014 autosave retry dan single-flight', () => {
         const fixture = createAdminOwnedForm(test.info());
         primeFormClosedAt(fixture.formId);
 
-        const fieldsPattern = fieldsPostPattern(fixture.eventId, fixture.formId);
-        let fieldsPostAttempts = 0;
-        await page.route(fieldsPattern, async (route): Promise<void> => {
-            if (route.request().method() !== 'POST') {
+        const putPattern = formPutPattern(fixture.eventId, fixture.formId);
+        let putAttempts = 0;
+        await page.route(putPattern, async (route): Promise<void> => {
+            if (route.request().method() !== 'PUT') {
                 await route.continue();
                 return;
             }
 
-            fieldsPostAttempts += 1;
-            if (fieldsPostAttempts === 1) {
+            putAttempts += 1;
+            if (putAttempts === 1) {
                 await route.fulfill({
                     status: 500,
                     contentType: 'application/json',
@@ -283,19 +299,19 @@ test.describe('AUDIT-P1-014 autosave retry dan single-flight', () => {
             await expect(status.getByText('Tersimpan')).toBeVisible();
             await expect(page.locator('#f-title')).toHaveValue(title);
 
-            // Dihitung sebelum reload: hidrasi setelah reload bisa memicu save tambahan.
-            expect(requestLog.requestCount('POST', fieldsPattern)).toBe(2);
+            // Satu PUT gagal + satu PUT retry; dihitung sebelum reload.
+            expect(requestLog.requestCount('PUT', putPattern)).toBe(2);
 
             await page.reload({ waitUntil: 'domcontentloaded' });
             await expect(page.locator('#f-title')).toHaveValue(title);
         } finally {
             requestLog.stop();
-            await page.unroute(fieldsPattern);
+            await page.unroute(putPattern);
             cleanupOwnerFixture(fixture.identity);
         }
     });
 
-    test('judul kosong memicu 422 lalu judul valid tersimpan tanpa menyimpan nilai kosong', async ({ page }) => {
+    test('judul kosong menahan autosave published lalu judul valid tersimpan', async ({ page }) => {
         const fixture = createAdminOwnedForm(test.info());
         primeFormClosedAt(fixture.formId);
 
@@ -307,8 +323,10 @@ test.describe('AUDIT-P1-014 autosave retry dan single-flight', () => {
             const status = page.getByTestId('autosave-status');
             await openShowEditor(page, fixture.eventId, fixture.formId);
             await page.locator('#f-title').fill('');
-            await expect(status.getByText('Gagal menyimpan otomatis')).toBeVisible();
-            await expect.poll((): number[] => requestLog.responseStatuses(putPattern)).toContain(422);
+
+            // Published dengan header tidak lengkap tidak boleh mengirim PUT atau mengklaim tersimpan.
+            await expect(page.getByTestId('autosave-incomplete')).toBeVisible();
+            expect(requestLog.requestCount('PUT', putPattern)).toBe(0);
 
             await page.locator('#f-title').fill(validTitle);
             await expect(status.getByText('Tersimpan')).toBeVisible();
@@ -330,8 +348,8 @@ test.describe('AUDIT-P1-014 autosave retry dan single-flight', () => {
         const fieldsPattern = fieldsPostPattern(fixture.eventId, fixture.formId);
         const putPattern = formPutPattern(fixture.eventId, fixture.formId);
 
-        await page.route(fieldsPattern, async (route): Promise<void> => {
-            if (route.request().method() !== 'POST') {
+        await page.route(putPattern, async (route): Promise<void> => {
+            if (route.request().method() !== 'PUT') {
                 await route.continue();
                 return;
             }
@@ -353,15 +371,15 @@ test.describe('AUDIT-P1-014 autosave retry dan single-flight', () => {
                 .poll(
                     (): number =>
                         monitor.events.filter(
-                            (entry: IWriteEvent): boolean => entry.kind === 'fields-post' && entry.phase === 'start'
+                            (entry: IWriteEvent): boolean => entry.kind === 'form-put' && entry.phase === 'start'
                         ).length
                 )
                 .toBeGreaterThanOrEqual(1);
 
-            await page.getByRole('button', { name: 'Save All' }).click();
+            await page.getByRole('button', { name: 'Simpan' }).click();
 
-            // Kondisi terminal: semua write sudah settle DAN manual PUT (PUT kedua)
-            // sudah dimulai. Ini mencegah poll lolos di jeda antara POST dan PUT.
+            // Kondisi terminal: kedua PUT sudah settle (autosave tertahan + manual).
+            // Ini mencegah poll lolos di jeda sebelum PUT manual dimulai.
             await expect
                 .poll(
                     (): number => {
@@ -379,7 +397,7 @@ test.describe('AUDIT-P1-014 autosave retry dan single-flight', () => {
                     },
                     { timeout: 15_000 }
                 )
-                .toBeGreaterThanOrEqual(3);
+                .toBeGreaterThanOrEqual(2);
 
             expect(monitor.openCount()).toBe(0);
             expect(monitor.maxConcurrent(), describeWriteEvents(monitor.events)).toBe(1);
@@ -418,7 +436,7 @@ test.describe('AUDIT-P1-014 autosave retry dan single-flight', () => {
             await expect(page.locator('#f-title')).toHaveValue(title);
         } finally {
             monitor.stop();
-            await page.unroute(fieldsPattern);
+            await page.unroute(putPattern);
             cleanupOwnerFixture(fixture.identity);
         }
     });

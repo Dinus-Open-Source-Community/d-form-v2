@@ -21,6 +21,7 @@ use App\Mail\RegistrationAcceptedMail;
 use App\Mail\RegistrationConfirmationMail;
 use App\Mail\RegistrationRejectedMail;
 use App\Mail\TeamInvitationMail;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -716,6 +717,156 @@ class FormRegistrationTest extends TestCase
         $this->assertDatabaseMissing('form_answers', ['form_id' => $form->id]);
     }
 
+    public function test_birth_date_accepts_minimum_age_on_jakarta_calendar_day(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'minAge' => 18,
+                'maxAge' => 30,
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '2008-11-29'])
+            ->assertRedirect($this->submitSuccessRedirect($event, $member, $form));
+
+        $answer = FormAnswer::where('form_id', $form->id)->first();
+        $this->assertSame('2008-11-29', $answer->answers['birth_date']);
+    }
+
+    public function test_birth_date_accepts_maximum_age_on_the_jakarta_calendar_day(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'maxAge' => 18,
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '2008-11-29'])
+            ->assertRedirect($this->submitSuccessRedirect($event, $member, $form));
+
+        $answer = FormAnswer::where('form_id', $form->id)->first();
+        $this->assertSame('2008-11-29', $answer->answers['birth_date']);
+    }
+
+    public function test_birth_date_rejects_a_date_in_the_future_in_jakarta(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '2026-11-30'])
+            ->assertRedirect($this->fillPath($event, $form))
+            ->assertSessionHasErrors('birth_date');
+
+        $this->assertDatabaseMissing('form_answers', ['form_id' => $form->id]);
+    }
+
+    public function test_birth_date_rejects_an_age_below_minimum(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'minAge' => 18,
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '2009-11-30'])
+            ->assertRedirect($this->fillPath($event, $form))
+            ->assertSessionHasErrors('birth_date');
+
+        $this->assertDatabaseMissing('form_answers', ['form_id' => $form->id]);
+    }
+
+    public function test_birth_date_rejects_an_age_above_maximum(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-28 17:30:00', 'UTC'));
+
+        $member = $this->member();
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'datePicker',
+            'name' => 'birth_date',
+            'label' => 'Birth date',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'date',
+                'validationPreset' => 'birth_date',
+                'maxAge' => 30,
+                'rules' => ['required' => true],
+            ],
+        ]);
+
+        $this->actingAs($member)
+            ->post($this->submitPath($event, $form), ['birth_date' => '1995-11-28'])
+            ->assertRedirect($this->fillPath($event, $form))
+            ->assertSessionHasErrors('birth_date');
+
+        $this->assertDatabaseMissing('form_answers', ['form_id' => $form->id]);
+    }
+
     public function test_file_upload_rejects_non_matching_mime(): void
     {
         Storage::fake('local');
@@ -1134,7 +1285,11 @@ class FormRegistrationTest extends TestCase
             ])
             ->assertRedirect(route('dashboard.user.events.show', ['event_segment' => $event->slug], false));
 
-        $this->assertDatabaseMissing('form_answers', ['id' => $memberRowId]);
+        $this->assertDatabaseHas('form_answers', [
+            'id' => $memberRowId,
+            'member_confirmation_status' => MemberConfirmationStatus::Rejected->value,
+            'is_active' => null,
+        ]);
 
         $this->actingAs($member)
             ->get(route('dashboard.user.events.show', ['event_segment' => $event->slug], false))
@@ -1549,7 +1704,7 @@ class FormRegistrationTest extends TestCase
         $form  = $this->openForm($event);
 
         $this->actingAs($admin)
-            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
             ->assertOk()
             ->assertInertia(
                 fn ($page) => $page
@@ -1573,7 +1728,7 @@ class FormRegistrationTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
             ->assertOk()
             ->assertInertia(
                 fn ($page) => $page
@@ -1613,7 +1768,7 @@ class FormRegistrationTest extends TestCase
         );
 
         $this->actingAs($admin)
-            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
             ->assertOk()
             ->assertInertia(
                 fn ($page) => $page
@@ -1625,7 +1780,7 @@ class FormRegistrationTest extends TestCase
             );
     }
 
-    public function test_submissions_list_excludes_team_member_until_invitation_accepted(): void
+    public function test_submissions_list_includes_team_member_until_invitation_accepted(): void
     {
         $admin  = $this->admin();
         $event  = $this->openEvent();
@@ -1650,6 +1805,7 @@ class FormRegistrationTest extends TestCase
             'invitation_token' => 'tok-submission-hide',
             'invitation_expired_at' => now()->addDays(7),
             'answers' => ['full_name' => 'Member Pending'],
+            'created_at' => now()->addMinute(),
         ]);
 
         $this->actingAs($admin)->get($this->submissionsPath($event, $form))
@@ -1662,13 +1818,16 @@ class FormRegistrationTest extends TestCase
             );
 
         $this->actingAs($admin)
-            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+            ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
             ->assertOk()
             ->assertInertia(
                 fn ($page) => $page
                     ->component('Dashboard/Events/Forms/Show')
-                    ->has('submissions', 1)
-                    ->where('submissions.0.user.email', $leader->email)
+                    ->has('submissions', 2)
+                    ->where('submissionsCount', 2)
+                    ->where('submissions.0.user.email', $member->email)
+                    ->where('submissions.0.member_confirmation_status', MemberConfirmationStatus::Pending->value)
+                    ->where('submissions.1.user.email', $leader->email)
             );
     }
 
@@ -2659,7 +2818,11 @@ class FormRegistrationTest extends TestCase
              ])
              ->assertRedirect(route('dashboard.user.events.show', ['event_segment' => $event->slug], false));
 
-        $this->assertDatabaseMissing('form_answers', ['id' => $memberSubmission->id]);
+        $this->assertDatabaseHas('form_answers', [
+            'id' => $memberSubmission->id,
+            'member_confirmation_status' => MemberConfirmationStatus::Rejected->value,
+            'is_active' => null,
+        ]);
 
         $this->actingAs($memberUser)
              ->get($this->fillPath($event, $singleForm))
@@ -2717,7 +2880,7 @@ class FormRegistrationTest extends TestCase
              );
 
         $this->actingAs($admin)
-             ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form]))
+             ->get(route('dashboard.events.forms.show', ['event' => $event, 'form' => $form, 'tab' => 'jawaban']))
              ->assertOk()
              ->assertInertia(fn ($page) => $page->has('submissions', 2));
 

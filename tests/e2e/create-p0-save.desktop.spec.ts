@@ -72,7 +72,7 @@ function readFormTitles(eventId: string): string[] {
 
 /** Tombol simpan yang benar-benar terlihat di header tab (desktop). */
 function saveControls(page: Page): Locator {
-    return page.getByRole('button', { name: /^(Simpan|Save Form)$/ }).filter({ visible: true });
+    return page.getByRole('button', { name: /^(Simpan|Simpan & terbitkan)$/ }).filter({ visible: true });
 }
 
 /** Tombol pratinjau yang benar-benar terlihat (header tab dan blok mobile berbagi aria-label). */
@@ -106,14 +106,14 @@ async function openCreatePage(page: Page, eventId: string): Promise<void> {
 /** Pilih tanggal tutup sampai benar-benar terpasang (popover bisa perlu dibuka ulang). */
 async function pickClosedAt(page: Page): Promise<void> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
-        await page.locator('#create-closed-date').click();
+        await page.locator('#builder-closed-date').click();
 
         const cell = page.locator('[data-reka-calendar-cell-trigger]:not([disabled])').nth(15);
 
         await expect(cell).toBeVisible();
         await cell.click();
 
-        const text = (await page.locator('#create-closed-date').innerText()).trim();
+        const text = (await page.locator('#builder-closed-date').innerText()).trim();
 
         if (text !== '' && !/pilih tanggal/i.test(text)) return;
     }
@@ -126,7 +126,7 @@ async function fillValidFormDraft(page: Page, title: string): Promise<void> {
     await page.locator('#f-description').fill('Deskripsi e2e P0-1');
 
     await page.getByRole('tab', { name: /pengaturan form/i }).click();
-    await expect(page.locator('#create-closed-date')).toBeVisible();
+    await expect(page.locator('#builder-closed-date')).toBeVisible();
     await pickClosedAt(page);
 
     // Draf baru sudah berisi `visible_for: ['public']`, jadi klik hanya bila belum terpilih.
