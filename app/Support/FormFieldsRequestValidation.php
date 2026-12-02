@@ -150,6 +150,10 @@ final class FormFieldsRequestValidation
             'fields.*.metadata.policyText' => 'nullable|string',
             'fields.*.metadata.scaleMin' => 'nullable|integer',
             'fields.*.metadata.scaleMax' => 'nullable|integer',
+            'fields.*.metadata.center' => 'nullable|array',
+            'fields.*.metadata.center.lat' => 'nullable|numeric|between:-90,90',
+            'fields.*.metadata.center.lng' => 'nullable|numeric|between:-180,180',
+            'fields.*.metadata.radiusMeters' => 'nullable|integer|min:0',
             'fields.*.metadata.minLabel' => 'nullable|string|max:100',
             'fields.*.metadata.maxLabel' => 'nullable|string|max:100',
             'fields.*.metadata.middleLabel' => 'nullable|string|max:100',
@@ -472,6 +476,10 @@ final class FormFieldsRequestValidation
                                 );
                             }
                         }
+                    }
+
+                    if ($builderType === 'location_picker') {
+                        self::validateLocationPickerMetadata($validator, $field, $metadata, $index);
                     }
 
                     if ($builderType === 'matrix') {
@@ -1010,6 +1018,73 @@ final class FormFieldsRequestValidation
                 "fields.{$index}.metadata.duplicatable",
                 'A group uses one shared slot picker selection.'
             );
+        }
+    }
+
+    /**
+     * Validate the input type and optional geofence configuration for a location field.
+     *
+     * @param  array<string, mixed>  $field
+     * @param  array<string, mixed>  $metadata
+     */
+    private static function validateLocationPickerMetadata(
+        Validator $validator,
+        array $field,
+        array $metadata,
+        int|string $index,
+    ): void {
+        if (($field['type'] ?? null) !== 'input') {
+            $validator->errors()->add(
+                "fields.{$index}.type",
+                'Location picker fields must use the input API type.'
+            );
+        }
+
+        if (($metadata['type'] ?? null) !== 'text') {
+            $validator->errors()->add(
+                "fields.{$index}.metadata.type",
+                'Location picker fields must use the text input subtype.'
+            );
+        }
+
+        $fieldRules = $metadata['rules'] ?? null;
+        if (is_array($fieldRules)) {
+            foreach (['format', 'min', 'max'] as $unsupportedRule) {
+                if (isset($fieldRules[$unsupportedRule]) && $fieldRules[$unsupportedRule] !== '') {
+                    $validator->errors()->add(
+                        "fields.{$index}.metadata.rules.{$unsupportedRule}",
+                        'Location picker fields do not support scalar format or value bounds.'
+                    );
+                }
+            }
+        }
+
+        $center = $metadata['center'] ?? null;
+        $hasRadius = array_key_exists('radiusMeters', $metadata)
+            && $metadata['radiusMeters'] !== null
+            && $metadata['radiusMeters'] !== '';
+        $hasCenter = is_array($center) && $center !== [];
+
+        if ($hasRadius && ! $hasCenter) {
+            $validator->errors()->add(
+                "fields.{$index}.metadata.center",
+                'A radius limit requires a center with latitude and longitude.'
+            );
+
+            return;
+        }
+
+        if (! $hasCenter) {
+            return;
+        }
+
+        foreach (['lat', 'lng'] as $coordinate) {
+            if (! array_key_exists($coordinate, $center) || $center[$coordinate] === null || $center[$coordinate] === '') {
+                $validator->errors()->add(
+                    "fields.{$index}.metadata.center.{$coordinate}",
+                    'A radius limit requires both center coordinates.'
+                );
+            }
         }
     }
 

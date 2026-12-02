@@ -84,6 +84,12 @@ final class RegistrationAnswersSummarizer
                 continue;
             }
 
+            if (FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'location_picker') {
+                $lines[$field->label] = $this->locationPickerLabel($value);
+
+                continue;
+            }
+
             if (is_array($value)) {
                 $lines[$field->label] = implode(self::ARRAY_VALUE_SEPARATOR, array_map(fn (mixed $v): string => (string) $v, $value));
 
@@ -142,6 +148,21 @@ final class RegistrationAnswersSummarizer
             ->all();
 
         return $labels[$value] ?? '—';
+    }
+
+    private function locationPickerLabel(mixed $value): string
+    {
+        if (
+            ! is_array($value)
+            || ! is_numeric($value['lat'] ?? null)
+            || ! is_numeric($value['lng'] ?? null)
+            || ! is_string($value['label'] ?? null)
+            || trim($value['label']) === ''
+        ) {
+            return '—';
+        }
+
+        return trim($value['label']).' ('.$value['lat'].', '.$value['lng'].')';
     }
 
     /**

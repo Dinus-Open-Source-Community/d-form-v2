@@ -5,6 +5,7 @@ namespace App\Services\Form;
 use App\Models\FormField;
 use App\Models\FormSession;
 use App\Rules\FormDateRange;
+use App\Rules\LocationPickerAnswer;
 use App\Rules\MatrixAnswer;
 use App\Rules\FormMultiDate;
 use App\Rules\JakartaDateTime;
@@ -98,6 +99,15 @@ class RulesBuilder
                 if ($maximum !== false) {
                     $ruleSet['scale_max'] = $maximum;
                 }
+            }
+
+            if ($field->input_type === 'input' && $builderType === 'location_picker') {
+                $ruleSet['location_picker'] = true;
+                $ruleSet['location_center'] = $metadata['center'] ?? null;
+                $ruleSet['location_radius_meters'] = $metadata['radiusMeters'] ?? null;
+                $ruleSet['location_radius_configured'] = array_key_exists('radiusMeters', $metadata)
+                    && $metadata['radiusMeters'] !== null
+                    && $metadata['radiusMeters'] !== '';
             }
 
             if ($field->input_type === 'input' && $builderType === 'url') {
@@ -241,7 +251,7 @@ class RulesBuilder
      * untuk select/number numerik, `date` untuk datePicker). Default aman
      * untuk jawaban user; `false` hanya untuk caller yang memang butuh
      * rules mentah (mis. payload non-jawaban).
-     * @return array<string, array<int, string|Closure|FormDateRange|FormMultiDate|JakartaDateTime|SafeUploadFile|\Illuminate\Validation\Rules\In>>
+     * @return array<string, array<int, string|Closure|FormDateRange|FormMultiDate|JakartaDateTime|LocationPickerAnswer|SafeUploadFile|\Illuminate\Validation\Rules\In>>
      *
      */
     public static function build(array $customRules, bool $requireScalarString = true): array
@@ -255,6 +265,7 @@ class RulesBuilder
             $isCheckbox   = !empty($rules['is_checkbox']);
             $isConsent    = !empty($rules['consent']);
             $isScale      = !empty($rules['is_scale']);
+            $isLocationPicker = !empty($rules['location_picker']);
             $isMatrix     = !empty($rules['matrix']);
             $isChoiceCards = !empty($rules['choice_cards']);
             $isSlotPicker = !empty($rules['slot_picker']);
@@ -323,6 +334,25 @@ class RulesBuilder
                 }
 
                 $laravelRules[$fieldName] = $mappedRules;
+                continue;
+            }
+
+            if ($isLocationPicker) {
+                $center = is_array($rules['location_center'] ?? null)
+                    ? $rules['location_center']
+                    : null;
+                $radiusMeters = is_numeric($rules['location_radius_meters'] ?? null)
+                    ? (float) $rules['location_radius_meters']
+                    : null;
+
+                $laravelRules[$fieldName] = [
+                    $isRequired ? 'required' : 'nullable',
+                    new LocationPickerAnswer([
+                        'center' => $center,
+                        'radius_meters' => $radiusMeters,
+                        'radius_configured' => (bool) ($rules['location_radius_configured'] ?? false),
+                    ]),
+                ];
                 continue;
             }
 

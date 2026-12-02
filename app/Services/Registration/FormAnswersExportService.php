@@ -203,6 +203,10 @@ final class FormAnswersExportService
      */
     private function csvValue(FormAnswer $answer, array $field, mixed $value): string
     {
+        if ($field['input_type'] === 'location_picker') {
+            return $this->locationPickerValue($value);
+        }
+
         if ($field['input_type'] === 'matrix') {
             if (! is_string($value) || $value === '') {
                 return '';
@@ -262,7 +266,17 @@ final class FormAnswersExportService
      */
     private function exportFields(FormField $field): array
     {
-        if (FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) !== 'matrix') {
+        $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field->metadata);
+        if ($builderType === 'location_picker') {
+            return [[
+                'name' => (string) $field->name,
+                'label' => (string) $field->label,
+                'input_type' => 'location_picker',
+                'option_labels' => [],
+            ]];
+        }
+
+        if ($builderType !== 'matrix') {
             return [[
                 'name' => (string) $field->name,
                 'label' => (string) $field->label,
@@ -313,6 +327,22 @@ final class FormAnswersExportService
         }
 
         return $exportFields;
+    }
+
+    /** Render a structured location answer as label followed by its coordinates. */
+    private function locationPickerValue(mixed $value): string
+    {
+        if (
+            ! is_array($value)
+            || ! is_numeric($value['lat'] ?? null)
+            || ! is_numeric($value['lng'] ?? null)
+            || ! is_string($value['label'] ?? null)
+            || trim($value['label']) === ''
+        ) {
+            return '';
+        }
+
+        return trim($value['label']).' ('.$value['lat'].', '.$value['lng'].')';
     }
 
     /** Read a regular field value or one row's matrix selection for CSV output. */

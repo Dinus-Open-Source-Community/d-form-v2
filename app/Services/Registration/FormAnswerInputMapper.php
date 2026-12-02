@@ -174,6 +174,10 @@ final class FormAnswerInputMapper
             return $this->matrixAnswer(Arr::get($validated, $inputName), $field);
         }
 
+        if ($this->isLocationPickerField($field)) {
+            return $this->locationPickerAnswer(Arr::get($validated, $inputName), $field);
+        }
+
         if ($field->input_type === 'checkbox') {
             return Arr::get($validated, $inputName, []);
         }
@@ -211,6 +215,41 @@ final class FormAnswerInputMapper
     {
         return $field->input_type === 'checkbox'
             && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'matrix';
+    }
+
+    private function isLocationPickerField(FormField $field): bool
+    {
+        return $field->input_type === 'input'
+            && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'location_picker';
+    }
+
+    /**
+     * Store validated browser coordinates as JSON numbers and normalize label whitespace.
+     *
+     * @return array{lat: float, lng: float, label: string}|null
+     */
+    private function locationPickerAnswer(mixed $value, FormField $field): ?array
+    {
+        if ($value === null || $value === '' || $value === []) {
+            return null;
+        }
+
+        if (
+            ! is_array($value)
+            || ! is_numeric($value['lat'] ?? null)
+            || ! is_numeric($value['lng'] ?? null)
+            || ! is_string($value['label'] ?? null)
+        ) {
+            throw ValidationException::withMessages([
+                $field->name => 'The submitted location is invalid. Please reload the form and try again.',
+            ]);
+        }
+
+        return [
+            'lat' => (float) $value['lat'],
+            'lng' => (float) $value['lng'],
+            'label' => trim($value['label']),
+        ];
     }
 
     /**

@@ -30,7 +30,8 @@
         "scale": { "displayOnly": false, "apiType": "input" },
         "matrix": { "displayOnly": false, "apiType": "checkbox" },
         "choice_cards": { "displayOnly": false, "apiType": "radio" },
-        "slot_picker": { "displayOnly": false, "apiType": "select" }
+        "slot_picker": { "displayOnly": false, "apiType": "select" },
+        "location_picker": { "displayOnly": false, "apiType": "input" }
     },
     "apiTypes": ["input", "select", "textarea", "datePicker", "fileUpload", "radio", "checkbox"]
 }

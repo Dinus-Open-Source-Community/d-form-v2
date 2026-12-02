@@ -47,6 +47,7 @@ final class FormFieldTypeMapping
         'matrix' => 'checkbox',
         'choice_cards' => 'radio',
         'slot_picker' => 'select',
+        'location_picker' => 'input',
     ];
 
     /** @var list<string> */
