@@ -24,19 +24,6 @@ use App\Http\Controllers\Dashboard\Events\Forms\FormShareLinkController;
 use App\Http\Controllers\Dashboard\Events\Forms\FormShareRedirectController;
 use App\Http\Controllers\Dashboard\Events\Forms\FormSessionController;
 use App\Http\Controllers\Dashboard\User\UserValidationController;
-use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
-
-RateLimiter::for('form-referral-write', static function (Request $request): Limit {
-    return Limit::perMinute((int) config('events.forms.referral.write_rate_limit_per_minute', 30))
-        ->by($request->user()?->id ?? $request->ip());
-});
-
-RateLimiter::for('form-referral-check', static function (Request $request): Limit {
-    return Limit::perMinute((int) config('events.forms.referral.check_rate_limit_per_minute', 60))
-        ->by($request->user()?->id ?? $request->ip());
-});
 
 // Authorized access to registration uploads. Kept outside the auth-only groups
 // so email links with a valid temporary signature still resolve for guest
