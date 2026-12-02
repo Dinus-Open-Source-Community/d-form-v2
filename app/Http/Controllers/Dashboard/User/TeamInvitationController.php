@@ -9,11 +9,13 @@ use App\Jobs\SendInviteeInvitationDeclinedNoticeJob;
 use App\Jobs\SendRegistrationConfirmationJob;
 use App\Jobs\SendTeamInvitationLeaderNoticeJob;
 use App\Models\FormAnswer;
+use App\Models\Form;
 use App\Models\FormField;
 use App\Services\Du\DuCourseFieldService;
 use App\Services\Du\DuCourseRepository;
 use App\Services\Form\RulesBuilder;
 use App\Services\Registration\BundleRegistrationSubmitter;
+use App\Services\Registration\ChoiceCardQuotaService;
 use App\Services\Registration\EventRegistrationCounter;
 use App\Services\Registration\FormAnswerFileStorage;
 use App\Services\Registration\FormAnswerInputMapper;
@@ -23,6 +25,7 @@ use App\Support\SecretAnswerInput;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -37,6 +40,7 @@ class TeamInvitationController extends Controller
         private FormAnswerInputMapper $formAnswerInputMapper,
         private DuCourseFieldService $duCourseFieldService,
         private DuCourseRepository $duCourses,
+        private ChoiceCardQuotaService $choiceCardQuota,
     ) {
     }
 
@@ -208,19 +212,45 @@ class TeamInvitationController extends Controller
                 ->withInput(SecretAnswerInput::flashable($request, $appendableFields));
         }
 
-        $answers = $this->formAnswerInputMapper->mergeAnswers(
-            $validator->validated(),
-            $appendableFields,
-            $form,
-            $answers,
-            preserveStoredFiles: true,
-        );
+        $answer = DB::transaction(function () use ($answer, $form, $appendableFields, $validator): FormAnswer {
+            $lockedForm = Form::query()->whereKey($form->id)->lockForUpdate()->firstOrFail();
+            $lockedAnswer = FormAnswer::query()->whereKey($answer->id)->lockForUpdate()->firstOrFail();
 
-        $answer->forceFill([
-            'answers' => $answers,
-            'member_confirmation_status' => MemberConfirmationStatus::Accepted,
-            'member_confirmed_at' => now(),
-        ])->save();
+            if ($lockedAnswer->member_confirmation_status !== MemberConfirmationStatus::Pending) {
+                throw new HttpException(409, __('This invitation is no longer pending.'));
+            }
+
+            $previousAnswers = is_array($lockedAnswer->answers) ? $lockedAnswer->answers : [];
+            $reservationAnswers = array_intersect_key(
+                $validator->validated(),
+                array_flip($appendableFields->pluck('name')->all()),
+            );
+            foreach ($reservationAnswers as $fieldName => $value) {
+                if (($previousAnswers[$fieldName] ?? null) === $value) {
+                    unset($reservationAnswers[$fieldName]);
+                }
+            }
+            $this->choiceCardQuota->assertCanReserve(
+                $lockedForm,
+                [$reservationAnswers],
+                (string) $lockedAnswer->id,
+            );
+            $answers = $this->formAnswerInputMapper->mergeAnswers(
+                $validator->validated(),
+                $appendableFields,
+                $lockedForm,
+                $previousAnswers,
+                preserveStoredFiles: true,
+            );
+
+            $lockedAnswer->forceFill([
+                'answers' => $answers,
+                'member_confirmation_status' => MemberConfirmationStatus::Accepted,
+                'member_confirmed_at' => now(),
+            ])->save();
+
+            return $lockedAnswer;
+        });
 
         $answerId = (string) $answer->id;
         SendRegistrationConfirmationJob::dispatch($answerId)->afterCommit();

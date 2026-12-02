@@ -4,7 +4,9 @@ namespace App\Services\Registration;
 
 use App\Models\FormAnswer;
 use App\Models\FormField;
+use App\Support\FormFieldTypeMapping;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 
 final class RegistrationAnswersSummarizer
 {
@@ -65,6 +67,12 @@ final class RegistrationAnswersSummarizer
                 continue;
             }
 
+            if (FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'choice_cards') {
+                $lines[$field->label] = $this->choiceCardLabel($field, $value);
+
+                continue;
+            }
+
             if (is_array($value)) {
                 $lines[$field->label] = implode(self::ARRAY_VALUE_SEPARATOR, array_map(fn (mixed $v): string => (string) $v, $value));
 
@@ -79,6 +87,33 @@ final class RegistrationAnswersSummarizer
         }
 
         return $lines;
+    }
+
+    private function choiceCardLabel(FormField $field, mixed $value): string
+    {
+        if (! is_string($value) || $value === '') {
+            return '—';
+        }
+
+        $metadata = $field->metadata instanceof SupportCollection
+            ? $field->metadata->all()
+            : (is_array($field->metadata) ? $field->metadata : []);
+        $options = $metadata['options'] ?? null;
+        if (! is_array($options)) {
+            return $value;
+        }
+
+        foreach ($options as $option) {
+            if (
+                is_array($option)
+                && ($option['id'] ?? null) === $value
+                && is_string($option['label'] ?? null)
+            ) {
+                return trim($option['label']);
+            }
+        }
+
+        return $value;
     }
 
     /**

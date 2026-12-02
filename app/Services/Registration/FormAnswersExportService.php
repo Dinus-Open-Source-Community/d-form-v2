@@ -335,11 +335,47 @@ final class FormAnswersExportService
     /** Resolve metadata labels used to display a selected answer in exports. */
     private function answerLabels(FormField $field): array
     {
-        if (FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'scale') {
+        $builderType = FormFieldTypeMapping::builderTypeFromMetadata($field->metadata);
+        if ($builderType === 'scale') {
             return $this->scaleAnswerLabels($field);
         }
 
+        if ($builderType === 'choice_cards') {
+            return $this->choiceCardAnswerLabels($field);
+        }
+
         return $this->searchableOptionLabels($field);
+    }
+
+    /**
+     * Map card option IDs to their labels for human-readable exports.
+     *
+     * @return array<string, string>
+     */
+    private function choiceCardAnswerLabels(FormField $field): array
+    {
+        $metadata = $field->metadata instanceof Collection
+            ? $field->metadata->all()
+            : (is_array($field->metadata) ? $field->metadata : []);
+        $options = $metadata['options'] ?? null;
+        if (! is_array($options)) {
+            return [];
+        }
+
+        $labels = [];
+        foreach ($options as $option) {
+            if (
+                is_array($option)
+                && is_string($option['id'] ?? null)
+                && is_string($option['label'] ?? null)
+                && trim($option['id']) !== ''
+                && trim($option['label']) !== ''
+            ) {
+                $labels[$option['id']] = trim($option['label']);
+            }
+        }
+
+        return $labels;
     }
 
     /**

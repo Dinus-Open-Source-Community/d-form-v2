@@ -103,7 +103,11 @@ class RulesBuilder
                 $ruleSet['url'] = true;
             }
 
-            if ($field->input_type === 'radio' && is_string($options) && $options !== '') {
+            if ($field->input_type === 'radio' && $builderType === 'choice_cards') {
+                $ruleSet['choice_cards'] = true;
+                $ruleSet['allowed_choice_ids'] = self::choiceCardOptionIds($options);
+                $ruleSet['scalar_guard'] = 'string';
+            } elseif ($field->input_type === 'radio' && is_string($options) && $options !== '') {
                 $ruleSet['in'] = $options;
             }
 
@@ -150,6 +154,7 @@ class RulesBuilder
                 in_array($field->input_type, ['selectInput', 'radio'], true)
                 && self::choicesAreNumeric($choices)
                 && empty($ruleSet['searchable_dropdown'])
+                && empty($ruleSet['choice_cards'])
             ) {
                 $ruleSet['scalar_guard'] = 'numeric';
             }
@@ -241,6 +246,7 @@ class RulesBuilder
             $isConsent    = !empty($rules['consent']);
             $isScale      = !empty($rules['is_scale']);
             $isMatrix     = !empty($rules['matrix']);
+            $isChoiceCards = !empty($rules['choice_cards']);
             $isMultiple   = !empty($rules['is_multiple']);
             $isMultipleFile = !empty($rules['is_multiple_file']);
 
@@ -257,6 +263,19 @@ class RulesBuilder
                     $isRequired,
                 );
                 $laravelRules[$fieldName] = $matrixRules;
+                continue;
+            }
+
+            if ($isChoiceCards) {
+                $mappedRules = [$isRequired ? 'required' : 'nullable'];
+                if ($requireScalarString) {
+                    $mappedRules[] = 'string';
+                }
+                $optionIds = is_array($rules['allowed_choice_ids'] ?? null)
+                    ? $rules['allowed_choice_ids']
+                    : [];
+                $mappedRules[] = Rule::in($optionIds);
+                $laravelRules[$fieldName] = $mappedRules;
                 continue;
             }
 
@@ -672,6 +691,30 @@ class RulesBuilder
             }
 
             $optionId = trim($choice['id']);
+            if ($optionId !== '' && ! in_array($optionId, $optionIds, true)) {
+                $optionIds[] = $optionId;
+            }
+        }
+
+        return $optionIds;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function choiceCardOptionIds(mixed $options): array
+    {
+        if (! is_array($options) || ! array_is_list($options)) {
+            return [];
+        }
+
+        $optionIds = [];
+        foreach ($options as $option) {
+            if (! is_array($option) || ! is_string($option['id'] ?? null)) {
+                continue;
+            }
+
+            $optionId = trim($option['id']);
             if ($optionId !== '' && ! in_array($optionId, $optionIds, true)) {
                 $optionIds[] = $optionId;
             }

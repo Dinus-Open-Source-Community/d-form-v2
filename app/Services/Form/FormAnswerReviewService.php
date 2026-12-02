@@ -58,6 +58,7 @@ final class FormAnswerReviewService
 
         $payload = DB::transaction(function () use ($event, $form, $formAnswer, $status, $actor): array {
             $lockedEvent = $this->lockEvent($event, $form);
+            Form::query()->whereKey($form->id)->lockForUpdate()->firstOrFail();
             $lockIds = [$formAnswer->id];
 
             if ($status === FormAnswerReviewStatus::Rejected) {
@@ -185,6 +186,7 @@ final class FormAnswerReviewService
 
         return DB::transaction(function () use ($event, $form, $selectedIds, $status, $actor): BulkReviewResult {
             $lockedEvent = $this->lockEvent($event, $form);
+            Form::query()->whereKey($form->id)->lockForUpdate()->firstOrFail();
             $answers = FormAnswer::query()
                 ->where('form_id', $form->id)
                 ->whereIn('id', $selectedIds)

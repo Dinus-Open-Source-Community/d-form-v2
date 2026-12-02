@@ -18,6 +18,7 @@ final class TeamRegistrationSubmitter
     public function __construct(
         private EventRegistrationCounter $registrationCounter,
         private FormAnswerWriter $formAnswerWriter,
+        private ChoiceCardQuotaService $choiceCardQuota,
     ) {
     }
 
@@ -119,6 +120,8 @@ final class TeamRegistrationSubmitter
             }
 
             $this->registrationCounter->assertCanReserve($lockedEvent, $teamSize, $adminExemptFromQuota);
+            $participantAnswers = [$answers, ...array_fill(0, count($memberUsers), $memberAnswers)];
+            $this->choiceCardQuota->assertCanReserve($lockedForm, $participantAnswers);
 
             $inviteExpiresAt = now()->addDays((int) config('registration.invitation_ttl_days', 7));
 

@@ -16,6 +16,7 @@ use App\Services\Form\FormAccessGuard;
 use App\Services\Form\FormPriceService;
 use App\Services\Form\FormSubmissionLimit;
 use App\Services\Registration\BundleRegistrationSubmitter;
+use App\Services\Registration\ChoiceCardQuotaService;
 use App\Services\Registration\EventRegistrationCounter;
 use App\Services\Registration\FormAnswerWriter;
 use App\Services\Registration\FormAnswerFileStorage;
@@ -33,6 +34,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class FormSubmissionController extends Controller
 {
@@ -45,6 +47,7 @@ class FormSubmissionController extends Controller
         private FormAnswerFileStorage $formAnswerFileStorage,
         private ReferralRedemptionService $referralRedemptionService,
         private FormPriceService $formPriceService,
+        private ChoiceCardQuotaService $choiceCardQuota,
     ) {
     }
 
@@ -137,6 +140,10 @@ class FormSubmissionController extends Controller
                 return $this->fillRedirect($event, $form)
                     ->withErrors($exception->errors())
                     ->withInput(SecretAnswerInput::flashable($request, $fields, $this->extraMemberSlots($mode, $teamSize)));
+            } catch (ConflictHttpException $exception) {
+                $this->formAnswerFileStorage->discardMappedUploads($form, $answers);
+
+                throw $exception;
             }
         }
 
@@ -163,6 +170,10 @@ class FormSubmissionController extends Controller
                 return $this->fillRedirect($event, $form)
                     ->withErrors($exception->errors())
                     ->withInput(SecretAnswerInput::flashable($request, $fields, 0));
+            } catch (ConflictHttpException $exception) {
+                $this->formAnswerFileStorage->discardMappedUploads($form, $answers['leader']);
+
+                throw $exception;
             }
         }
 
@@ -194,6 +205,7 @@ class FormSubmissionController extends Controller
                 }
 
                 $this->registrationCounter->assertCanReserve($lockedEvent, 1, $isAdmin);
+                $this->choiceCardQuota->assertCanReserve($lockedForm, [$answers['leader']]);
 
                 $submission = $this->formAnswerWriter->create([
                     'answers' => $answers['leader'],
@@ -224,6 +236,10 @@ class FormSubmissionController extends Controller
             return $this->fillRedirect($event, $form)
                 ->withErrors($exception->errors())
                 ->withInput(SecretAnswerInput::flashable($request, $fields, 0));
+        } catch (ConflictHttpException $exception) {
+            $this->formAnswerFileStorage->discardMappedUploads($form, $answers['leader']);
+
+            throw $exception;
         }
 
         SendRegistrationConfirmationJob::dispatch($submission->id)->afterCommit();
@@ -250,6 +266,7 @@ class FormSubmissionController extends Controller
             }
 
             FormSubmissionLimit::assertAvailable($lockedForm, $user);
+            $this->choiceCardQuota->assertCanReserve($lockedForm, [$answers]);
 
             $this->formAnswerWriter->create([
                 'answers' => $answers,
@@ -442,6 +459,10 @@ class FormSubmissionController extends Controller
             return $this->fillRedirect($event, $form)
                 ->withErrors($exception->errors())
                 ->withInput($flashableInput);
+        } catch (ConflictHttpException $exception) {
+            $this->formAnswerFileStorage->discardMappedUploads($form, $answers);
+
+            throw $exception;
         }
 
         SendRegistrationConfirmationJob::dispatch($result['leader']->id)->afterCommit();

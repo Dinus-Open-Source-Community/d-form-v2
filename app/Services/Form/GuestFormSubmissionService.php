@@ -8,6 +8,7 @@ use App\Models\FormAnswer;
 use App\Services\Registration\FormAnswerFileStorage;
 use App\Services\Registration\FormAnswerInputMapper;
 use App\Services\Registration\FormAnswerWriter;
+use App\Services\Registration\ChoiceCardQuotaService;
 use App\Services\Registration\FormSubmissionRules;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +20,7 @@ final class GuestFormSubmissionService
         private FormAnswerInputMapper $inputMapper,
         private FormAnswerWriter $writer,
         private FormAnswerFileStorage $fileStorage,
+        private ChoiceCardQuotaService $choiceCardQuota,
     ) {
     }
 
@@ -46,6 +48,7 @@ final class GuestFormSubmissionService
                 }
 
                 FormSubmissionLimit::assertGuestAvailable($form, $context->guestTokenHash);
+                $this->choiceCardQuota->assertCanReserve($form, [$mappedAnswers]);
 
                 return $this->writer->create([
                     'answers' => $mappedAnswers,

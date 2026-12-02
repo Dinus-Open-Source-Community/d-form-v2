@@ -109,11 +109,14 @@ final class FormFieldsRequestValidation
                 'prohibited_unless:fields.*.type,select,checkbox,radio',
                 'boolean',
             ],
-            'fields.*.metadata.options' => [
-                'nullable',
-                'string',
-                'prohibited_unless:fields.*.type,radio,checkbox',
-            ],
+            'fields.*.metadata.options' => 'nullable',
+            'fields.*.metadata.options.*' => 'array',
+            'fields.*.metadata.options.*.id' => 'required|string|max:100',
+            'fields.*.metadata.options.*.label' => 'required|string|max:100',
+            'fields.*.metadata.options.*.image' => 'nullable|string|max:2048',
+            'fields.*.metadata.options.*.description' => 'nullable|string|max:1000',
+            'fields.*.metadata.options.*.price' => 'nullable|integer|min:0',
+            'fields.*.metadata.options.*.quota' => 'nullable|integer|min:0',
         ];
     }
 
@@ -353,6 +356,24 @@ final class FormFieldsRequestValidation
                 $metadata = $field['metadata'] ?? null;
                 if (is_array($metadata)) {
                     $builderType = FormFieldTypeMapping::builderTypeFromMetadata($metadata);
+                    $apiType = $field['type'] ?? null;
+                    $options = $metadata['options'] ?? null;
+
+                    if ($builderType === 'choice_cards') {
+                        self::validateChoiceCardsMetadata($validator, $field, $metadata, $index, $form);
+                    } elseif (
+                        $options !== null
+                        && (
+                            ! in_array($apiType, ['radio', 'checkbox'], true)
+                            || ! is_string($options)
+                        )
+                    ) {
+                        $validator->errors()->add(
+                            "fields.{$index}.metadata.options",
+                            'Options must be a string for regular radio and checkbox fields.'
+                        );
+                    }
+
                     if ($builderType === 'consent') {
                         if (($field['type'] ?? null) !== 'checkbox') {
                             $validator->errors()->add(
@@ -754,10 +775,11 @@ final class FormFieldsRequestValidation
                     if (!is_array($meta)) {
                         continue;
                     }
-                    if (FormFieldTypeMapping::builderTypeFromMetadata($meta) === 'consent') {
+                    $builderType = FormFieldTypeMapping::builderTypeFromMetadata($meta);
+                    if (in_array($builderType, ['consent', 'choice_cards'], true)) {
                         continue;
                     }
-                    if (FormFieldTypeMapping::builderTypeFromMetadata($meta) === 'matrix') {
+                    if ($builderType === 'matrix') {
                         continue;
                     }
                     $rules = $meta['rules'] ?? [];
@@ -773,6 +795,7 @@ final class FormFieldsRequestValidation
                             'Radio and checkbox fields must define options (rules.in), metadata.options, or metadata.optionChoices.'
                         );
                     }
+
                 }
             }
 
@@ -849,6 +872,91 @@ final class FormFieldsRequestValidation
                 }
             }
         });
+    }
+
+    /**
+     * Validate the one-option-per-card metadata shape and ensure image references
+     * point to the existing, size-checked form image upload path.
+     *
+     * @param  array<string, mixed>  $field
+     * @param  array<string, mixed>  $metadata
+     */
+    private static function validateChoiceCardsMetadata(
+        Validator $validator,
+        array $field,
+        array $metadata,
+        int|string $index,
+        ?Form $form,
+    ): void {
+        if (($field['type'] ?? null) !== 'radio') {
+            $validator->errors()->add(
+                "fields.{$index}.type",
+                'Choice card fields must use the radio API type.'
+            );
+        }
+
+        $options = $metadata['options'] ?? null;
+        if (! is_array($options) || ! array_is_list($options) || $options === []) {
+            $validator->errors()->add(
+                "fields.{$index}.metadata.options",
+                'Choice card fields must define a non-empty list of options.'
+            );
+
+            return;
+        }
+
+        $seenIds = [];
+        foreach ($options as $optionIndex => $option) {
+            if (! is_array($option)) {
+                continue;
+            }
+
+            $id = $option['id'] ?? null;
+            if (! is_string($id) || trim($id) === '') {
+                $validator->errors()->add(
+                    "fields.{$index}.metadata.options.{$optionIndex}.id",
+                    'Each choice card option must have a non-empty ID.'
+                );
+            } elseif (isset($seenIds[trim($id)])) {
+                $validator->errors()->add(
+                    "fields.{$index}.metadata.options.{$optionIndex}.id",
+                    'Choice card option IDs must be unique.'
+                );
+            } else {
+                $seenIds[trim($id)] = true;
+            }
+
+            $label = $option['label'] ?? null;
+            if (! is_string($label) || trim($label) === '') {
+                $validator->errors()->add(
+                    "fields.{$index}.metadata.options.{$optionIndex}.label",
+                    'Each choice card option must have a non-empty label.'
+                );
+            }
+
+            $image = $option['image'] ?? null;
+            if (is_string($image) && trim($image) !== '' && ! self::isFormImagePath($image, $form)) {
+                $validator->errors()->add(
+                    "fields.{$index}.metadata.options.{$optionIndex}.image",
+                    'Choice card images must use an uploaded image from this form.'
+                );
+            }
+        }
+    }
+
+    private static function isFormImagePath(string $path, ?Form $form): bool
+    {
+        $segments = explode('/', $path);
+        if (count($segments) !== 3 || $segments[0] !== 'form-images' || ! \Illuminate\Support\Str::isUuid($segments[1])) {
+            return false;
+        }
+
+        if ($form !== null && $segments[1] !== (string) $form->id) {
+            return false;
+        }
+
+        return preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]*\z/D', $segments[2]) === 1
+            && ! str_contains($segments[2], '..');
     }
 
     /**
