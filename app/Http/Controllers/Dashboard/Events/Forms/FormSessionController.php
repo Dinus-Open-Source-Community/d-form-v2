@@ -9,12 +9,17 @@ use App\Models\Event;
 use App\Models\EventAttendance;
 use App\Models\Form;
 use App\Models\FormSession;
+use App\Services\Registration\RegistrationSelectionQuotaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class FormSessionController extends Controller
 {
+    public function __construct(private readonly RegistrationSelectionQuotaService $selectionQuota)
+    {
+    }
+
     public function store(StoreFormSessionRequest $request, Event $event, Form $form): RedirectResponse
     {
         $this->guardForm($event, $form);
@@ -47,11 +52,25 @@ class FormSessionController extends Controller
         $this->guardForm($event, $form);
         abort_unless($session->form_id === $form->id, 404);
 
-        if (EventAttendance::query()->where('form_session_id', $session->id)->exists()) {
-            throw ValidationException::withMessages(['session' => 'Sesi dengan kehadiran tidak dapat dihapus.']);
-        }
+        DB::transaction(function () use ($form, $session): void {
+            Form::query()->whereKey($form->id)->lockForUpdate()->firstOrFail();
+            $lockedSession = FormSession::query()
+                ->where('form_id', $form->id)
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $session->delete();
+            if (
+                EventAttendance::query()->where('form_session_id', $lockedSession->id)->exists()
+                || $this->selectionQuota->hasSessionReservations($lockedSession)
+            ) {
+                throw ValidationException::withMessages([
+                    'session' => 'Sesi dengan pendaftaran aktif atau kehadiran tidak dapat dihapus.',
+                ]);
+            }
+
+            $lockedSession->delete();
+        });
 
         return back();
     }

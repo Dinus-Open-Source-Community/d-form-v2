@@ -19,7 +19,7 @@ final class BundleRegistrationSubmitter
         private EventRegistrationCounter $registrationCounter,
         private BundleGuestDuplicateChecker $duplicateChecker,
         private FormAnswerWriter $formAnswerWriter,
-        private ChoiceCardQuotaService $choiceCardQuota,
+        private RegistrationSelectionQuotaService $selectionQuota,
     ) {
     }
 
@@ -124,7 +124,7 @@ final class BundleRegistrationSubmitter
             }
 
             $this->registrationCounter->assertCanReserve($lockedEvent, $teamSize, $adminExemptFromQuota);
-            $this->choiceCardQuota->assertCanReserve($lockedForm, [$leaderAnswers, ...$memberAnswerRows]);
+            $this->selectionQuota->assertCanReserve($lockedForm, [$leaderAnswers, ...$memberAnswerRows]);
 
             $groupToken = $this->generateUniqueGroupToken((string) $form->id);
 

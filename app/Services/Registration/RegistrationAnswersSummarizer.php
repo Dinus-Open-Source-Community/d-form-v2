@@ -4,6 +4,8 @@ namespace App\Services\Registration;
 
 use App\Models\FormAnswer;
 use App\Models\FormField;
+use App\Models\FormSession;
+use App\Services\Form\FormSessionSchedule;
 use App\Support\FormFieldTypeMapping;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
@@ -17,6 +19,9 @@ final class RegistrationAnswersSummarizer
      * @var array<string, Collection<int, FormField>>
      */
     private array $fieldsByForm = [];
+
+    /** @var array<string, array<string, string>> */
+    private array $slotPickerLabelsByForm = [];
 
     public function __construct(private readonly FormAnswerFileStorage $files)
     {
@@ -73,6 +78,12 @@ final class RegistrationAnswersSummarizer
                 continue;
             }
 
+            if (FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'slot_picker') {
+                $lines[$field->label] = $this->slotPickerLabel($field, $value);
+
+                continue;
+            }
+
             if (is_array($value)) {
                 $lines[$field->label] = implode(self::ARRAY_VALUE_SEPARATOR, array_map(fn (mixed $v): string => (string) $v, $value));
 
@@ -116,6 +127,23 @@ final class RegistrationAnswersSummarizer
         return $value;
     }
 
+    private function slotPickerLabel(FormField $field, mixed $value): string
+    {
+        if (! is_string($value) || $value === '') {
+            return '—';
+        }
+
+        $labels = $this->slotPickerLabelsByForm[$field->form_id] ??= FormSession::query()
+            ->where('form_id', $field->form_id)
+            ->get(['id', 'session_date', 'label'])
+            ->mapWithKeys(static fn (FormSession $session): array => [
+                (string) $session->id => FormSessionSchedule::displayLabel($session),
+            ])
+            ->all();
+
+        return $labels[$value] ?? '—';
+    }
+
     /**
      *
      * Field definitions are immutable for the lifetime of one summarizer
@@ -129,7 +157,7 @@ final class RegistrationAnswersSummarizer
         return $this->fieldsByForm[$formId] ??= FormField::query()
             ->where('form_id', $formId)
             ->orderBy('order')
-            ->get(['name', 'label', 'input_type', 'metadata']);
+            ->get(['form_id', 'name', 'label', 'input_type', 'metadata']);
     }
 
     private function fileFieldSummary(

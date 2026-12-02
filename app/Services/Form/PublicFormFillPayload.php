@@ -5,7 +5,7 @@ namespace App\Services\Form;
 use App\Models\Event;
 use App\Models\Form;
 use App\Services\Du\DuCourseFieldService;
-use App\Services\Registration\ChoiceCardQuotaService;
+use App\Services\Registration\RegistrationSelectionQuotaService;
 use App\Support\FormFieldTypeMapping;
 
 /** Builds the public form fill payload without authenticated access checks. */
@@ -36,7 +36,7 @@ final class PublicFormFillPayload
             ->values()
             ->all();
 
-        return app(ChoiceCardQuotaService::class)->addAvailability($form, $fields);
+        return app(RegistrationSelectionQuotaService::class)->addAvailability($form, $fields);
     }
 
     /** @return list<array{id: string, title: string}> */

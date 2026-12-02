@@ -15,10 +15,10 @@ use App\Services\Du\DuCourseFieldService;
 use App\Services\Du\DuCourseRepository;
 use App\Services\Form\RulesBuilder;
 use App\Services\Registration\BundleRegistrationSubmitter;
-use App\Services\Registration\ChoiceCardQuotaService;
 use App\Services\Registration\EventRegistrationCounter;
 use App\Services\Registration\FormAnswerFileStorage;
 use App\Services\Registration\FormAnswerInputMapper;
+use App\Services\Registration\RegistrationSelectionQuotaService;
 use App\Services\Registration\TeamRegistrationSubmitter;
 use App\Support\FormFieldTypeMapping;
 use App\Support\SecretAnswerInput;
@@ -40,7 +40,7 @@ class TeamInvitationController extends Controller
         private FormAnswerInputMapper $formAnswerInputMapper,
         private DuCourseFieldService $duCourseFieldService,
         private DuCourseRepository $duCourses,
-        private ChoiceCardQuotaService $choiceCardQuota,
+        private RegistrationSelectionQuotaService $selectionQuota,
     ) {
     }
 
@@ -230,7 +230,7 @@ class TeamInvitationController extends Controller
                     unset($reservationAnswers[$fieldName]);
                 }
             }
-            $this->choiceCardQuota->assertCanReserve(
+            $this->selectionQuota->assertCanReserve(
                 $lockedForm,
                 [$reservationAnswers],
                 (string) $lockedAnswer->id,

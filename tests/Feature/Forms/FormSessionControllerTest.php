@@ -3,9 +3,11 @@
 namespace Tests\Feature\Forms;
 
 use App\Enums\FormPurpose;
+use App\Enums\FormAnswerReviewStatus;
 use App\Models\EventAttendance;
 use App\Models\Form;
 use App\Models\FormAnswer;
+use App\Models\FormField;
 use App\Models\FormSession;
 use App\Models\User;
 use App\Models\Event;
@@ -83,6 +85,39 @@ class FormSessionControllerTest extends TestCase
         $this->actingAs($this->owner)
             ->delete(route('dashboard.events.forms.sessions.destroy', ['event' => $event, 'form' => $form, 'session' => $session]))
             ->assertSessionHasErrors('session');
+    }
+
+    public function test_session_cannot_be_deleted_while_an_active_slot_picker_answer_references_it(): void
+    {
+        $event = Event::factory()->create(['created_by' => $this->owner->id]);
+        $this->owner->assignRole('super-admin');
+        $form = Form::factory()->create([
+            'event_id' => $event->id,
+            'metadata' => ['purpose' => 'registration'],
+        ]);
+        $session = FormSession::factory()->create(['form_id' => $form->id]);
+        $field = FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'selectInput',
+            'name' => 'session_id',
+            'metadata' => ['builderType' => 'slot_picker'],
+        ]);
+        $answer = FormAnswer::factory()->create([
+            'form_id' => $form->id,
+            'answers' => [$field->name => $session->id],
+        ]);
+        $path = route('dashboard.events.forms.sessions.destroy', [
+            'event' => $event,
+            'form' => $form,
+            'session' => $session,
+        ]);
+
+        $this->actingAs($this->owner)->delete($path)->assertSessionHasErrors('session');
+        $this->assertDatabaseHas('form_sessions', ['id' => $session->id]);
+
+        $answer->forceFill(['review_status' => FormAnswerReviewStatus::Rejected])->save();
+        $this->actingAs($this->owner)->delete($path)->assertRedirect();
+        $this->assertDatabaseMissing('form_sessions', ['id' => $session->id]);
     }
 
     public function test_form_rejects_the_101st_session(): void

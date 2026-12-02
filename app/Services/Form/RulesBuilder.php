@@ -3,6 +3,7 @@
 namespace App\Services\Form;
 
 use App\Models\FormField;
+use App\Models\FormSession;
 use App\Rules\FormDateRange;
 use App\Rules\MatrixAnswer;
 use App\Rules\FormMultiDate;
@@ -51,7 +52,7 @@ class RulesBuilder
      *
      *
      */
-    public static function extractRulesFromFields(Collection $fields): array
+    public static function extractRulesFromFields(Collection $fields, ?string $formId = null): array
     {
         $result = [];
 
@@ -109,6 +110,15 @@ class RulesBuilder
                 $ruleSet['scalar_guard'] = 'string';
             } elseif ($field->input_type === 'radio' && is_string($options) && $options !== '') {
                 $ruleSet['in'] = $options;
+            }
+
+            if ($field->input_type === 'selectInput' && $builderType === 'slot_picker') {
+                $ruleSet['slot_picker'] = true;
+                $ruleSet['allowed_session_ids'] = FormSession::query()
+                    ->where('form_id', $formId ?? $field->form_id)
+                    ->pluck('id')
+                    ->all();
+                $ruleSet['scalar_guard'] = 'string';
             }
 
             // Canonical option sources: builder writes rules.in + optionChoices,
@@ -247,6 +257,7 @@ class RulesBuilder
             $isScale      = !empty($rules['is_scale']);
             $isMatrix     = !empty($rules['matrix']);
             $isChoiceCards = !empty($rules['choice_cards']);
+            $isSlotPicker = !empty($rules['slot_picker']);
             $isMultiple   = !empty($rules['is_multiple']);
             $isMultipleFile = !empty($rules['is_multiple_file']);
 
@@ -263,6 +274,20 @@ class RulesBuilder
                     $isRequired,
                 );
                 $laravelRules[$fieldName] = $matrixRules;
+                continue;
+            }
+
+            if ($isSlotPicker) {
+                $mappedRules = [$isRequired ? 'required' : 'nullable'];
+                if ($requireScalarString) {
+                    $mappedRules[] = 'string';
+                }
+
+                $sessionIds = is_array($rules['allowed_session_ids'] ?? null)
+                    ? $rules['allowed_session_ids']
+                    : [];
+                $mappedRules[] = Rule::in($sessionIds);
+                $laravelRules[$fieldName] = $mappedRules;
                 continue;
             }
 

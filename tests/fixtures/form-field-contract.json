@@ -28,7 +28,9 @@
         "yes_no": { "displayOnly": false, "apiType": "input" },
         "consent": { "displayOnly": false, "apiType": "checkbox" },
         "scale": { "displayOnly": false, "apiType": "input" },
-        "matrix": { "displayOnly": false, "apiType": "checkbox" }
+        "matrix": { "displayOnly": false, "apiType": "checkbox" },
+        "choice_cards": { "displayOnly": false, "apiType": "radio" },
+        "slot_picker": { "displayOnly": false, "apiType": "select" }
     },
     "apiTypes": ["input", "select", "textarea", "datePicker", "fileUpload", "radio", "checkbox"]
 }

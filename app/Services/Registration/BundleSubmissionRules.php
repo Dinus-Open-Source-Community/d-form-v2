@@ -58,9 +58,13 @@ final class BundleSubmissionRules
      * @return array<string, array<int, string|\App\Rules\SafeUploadFile>>
      *
      */
-    public static function buildForFill(Collection $fields, int $extraMemberSlots, bool $requireScalarString = true): array
-    {
-        $raw = RulesBuilder::extractRulesFromFields($fields);
+    public static function buildForFill(
+        Collection $fields,
+        int $extraMemberSlots,
+        bool $requireScalarString = true,
+        ?string $formId = null,
+    ): array {
+        $raw = RulesBuilder::extractRulesFromFields($fields, $formId);
         $laravel = RulesBuilder::build($raw, $requireScalarString);
 
         if ($extraMemberSlots < 1) {

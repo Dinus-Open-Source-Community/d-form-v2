@@ -145,8 +145,14 @@ class GlobalScanController extends Controller
         $session = null;
         $isDKelas = $purpose === FormPurpose::DKelas;
         $wantsSessionCheckIn = $isDKelas || (($form->metadata['meeting_schedule_enabled'] ?? false) === true);
+        $selectedSession = $this->schedule->selectedForAnswer($answer);
 
-        if ($wantsSessionCheckIn) {
+        if ($selectedSession !== null) {
+            $session = $selectedSession;
+            $wantsSessionCheckIn = true;
+        }
+
+        if ($session === null && $wantsSessionCheckIn) {
             $session = $this->schedule->todayFor($form);
 
             if ($session === null) {

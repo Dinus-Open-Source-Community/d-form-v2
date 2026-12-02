@@ -151,6 +151,36 @@ class ClassAttendanceScanTest extends TestCase
         ]);
     }
 
+    public function test_scan_uses_the_session_selected_by_slot_picker_instead_of_today_or_default(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-08 10:00:00', 'Asia/Jakarta'));
+        [$form, $answer] = $this->submission('registration', ['2026-12-07', '2026-12-14']);
+        $selectedSession = FormSession::query()
+            ->where('form_id', $form->id)
+            ->whereDate('session_date', '2026-12-14')
+            ->firstOrFail();
+        $form->formFields()->create([
+            'input_type' => 'selectInput',
+            'name' => 'session_id',
+            'label' => 'Pilih sesi',
+            'order' => 1,
+            'metadata' => ['builderType' => 'slot_picker', 'is_multiple' => false],
+        ]);
+        $answer->forceFill(['answers' => ['session_id' => $selectedSession->id]])->save();
+
+        $this->actingAs($this->admin)
+            ->postJson(route('dashboard.scan.store'), ['raw' => RegistrationQrPayload::encode($answer->id)])
+            ->assertOk()
+            ->assertJsonPath('session.session_date', '2026-12-14')
+            ->assertJsonPath('session.label', $selectedSession->label);
+
+        $this->assertDatabaseHas('event_attendances', [
+            'form_answer_id' => $answer->id,
+            'form_session_id' => $selectedSession->id,
+            'attendance_slot' => $selectedSession->id,
+        ]);
+    }
+
     public function test_answer_collection_and_feedback_forms_reject_scanning(): void
     {
         foreach (['answer_collection', 'feedback'] as $purpose) {

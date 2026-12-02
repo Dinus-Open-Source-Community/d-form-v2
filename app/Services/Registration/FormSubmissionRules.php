@@ -58,7 +58,7 @@ final class FormSubmissionRules
             ]);
         }
 
-        $rules = self::forMode($fields, $mode, $teamSize);
+        $rules = self::forMode($fields, $mode, $teamSize, $form?->id);
         $courseField = $fields->first(fn (FormField $field): bool => $field->name === 'du_course_uid');
         if ($courseField !== null && $allowedCourseValues !== null) {
             // Defense in depth: the orchestrator pre-check is the stricter gate (unique resolution);
@@ -98,14 +98,23 @@ final class FormSubmissionRules
      * @return array<string, array<int, mixed>>
      *
      */
-    private static function forMode(Collection $fields, FormSubmissionMode $mode, int $teamSize): array
-    {
+    private static function forMode(
+        Collection $fields,
+        FormSubmissionMode $mode,
+        int $teamSize,
+        ?string $formId,
+    ): array {
         if ($mode === FormSubmissionMode::Bundle) {
-            return BundleSubmissionRules::buildForFill($fields, $teamSize - 1, requireScalarString: true);
+            return BundleSubmissionRules::buildForFill(
+                $fields,
+                $teamSize - 1,
+                requireScalarString: true,
+                formId: $formId,
+            );
         }
 
         return RulesBuilder::build(
-            RulesBuilder::extractRulesFromFields($fields),
+            RulesBuilder::extractRulesFromFields($fields, $formId),
             requireScalarString: true,
         );
     }

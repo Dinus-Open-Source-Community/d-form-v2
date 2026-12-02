@@ -340,6 +340,24 @@ final class FormFieldsRequestValidation
                 ? strtolower((string) ($formMetadata['registration_mode'] ?? ''))
                 : '';
 
+            $slotPickerIndexes = [];
+            foreach ($fields as $index => $field) {
+                if (
+                    is_array($field)
+                    && is_array($field['metadata'] ?? null)
+                    && FormFieldTypeMapping::builderTypeFromMetadata($field['metadata']) === 'slot_picker'
+                ) {
+                    $slotPickerIndexes[] = $index;
+                }
+            }
+
+            foreach (array_slice($slotPickerIndexes, 1) as $index) {
+                $validator->errors()->add(
+                    "fields.{$index}.metadata.builderType",
+                    'A form can contain only one slot picker field.'
+                );
+            }
+
             foreach ($fields as $index => $field) {
                 if (!is_array($field)) {
                     continue;
@@ -361,6 +379,8 @@ final class FormFieldsRequestValidation
 
                     if ($builderType === 'choice_cards') {
                         self::validateChoiceCardsMetadata($validator, $field, $metadata, $index, $form);
+                    } elseif ($builderType === 'slot_picker') {
+                        self::validateSlotPickerMetadata($validator, $field, $metadata, $index);
                     } elseif (
                         $options !== null
                         && (
@@ -941,6 +961,55 @@ final class FormFieldsRequestValidation
                     'Choice card images must use an uploaded image from this form.'
                 );
             }
+        }
+    }
+
+    /**
+     * Slot choices are generated from persisted form sessions, never supplied by the builder.
+     *
+     * @param  array<string, mixed>  $field
+     * @param  array<string, mixed>  $metadata
+     */
+    private static function validateSlotPickerMetadata(
+        Validator $validator,
+        array $field,
+        array $metadata,
+        int|string $index,
+    ): void {
+        if (($field['type'] ?? null) !== 'select') {
+            $validator->errors()->add(
+                "fields.{$index}.type",
+                'Slot picker fields must use the select API type.'
+            );
+        }
+
+        if (filter_var($metadata['is_multiple'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $validator->errors()->add(
+                "fields.{$index}.metadata.is_multiple",
+                'Slot picker fields allow one session per participant.'
+            );
+        }
+
+        $options = $metadata['options'] ?? null;
+        if ($options !== null && $options !== []) {
+            $validator->errors()->add(
+                "fields.{$index}.metadata.options",
+                'Slot picker options are generated from form sessions.'
+            );
+        }
+
+        if (filter_var($field['is_append'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $validator->errors()->add(
+                "fields.{$index}.is_append",
+                'A group uses one shared slot picker selection.'
+            );
+        }
+
+        if (filter_var($metadata['duplicatable'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $validator->errors()->add(
+                "fields.{$index}.metadata.duplicatable",
+                'A group uses one shared slot picker selection.'
+            );
         }
     }
 

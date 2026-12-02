@@ -16,7 +16,6 @@ use App\Services\Form\FormAccessGuard;
 use App\Services\Form\FormPriceService;
 use App\Services\Form\FormSubmissionLimit;
 use App\Services\Registration\BundleRegistrationSubmitter;
-use App\Services\Registration\ChoiceCardQuotaService;
 use App\Services\Registration\EventRegistrationCounter;
 use App\Services\Registration\FormAnswerWriter;
 use App\Services\Registration\FormAnswerFileStorage;
@@ -24,6 +23,7 @@ use App\Services\Registration\FormAnswerInputMapper;
 use App\Services\Registration\FormSubmissionContext;
 use App\Services\Registration\FormSubmissionOrchestrator;
 use App\Services\Registration\FormSubmissionRules;
+use App\Services\Registration\RegistrationSelectionQuotaService;
 use App\Services\Registration\TeamRegistrationSubmitter;
 use App\Services\Form\ReferralRedemptionContext;
 use App\Services\Form\ReferralRedemptionService;
@@ -47,7 +47,7 @@ class FormSubmissionController extends Controller
         private FormAnswerFileStorage $formAnswerFileStorage,
         private ReferralRedemptionService $referralRedemptionService,
         private FormPriceService $formPriceService,
-        private ChoiceCardQuotaService $choiceCardQuota,
+        private RegistrationSelectionQuotaService $selectionQuota,
     ) {
     }
 
@@ -205,7 +205,7 @@ class FormSubmissionController extends Controller
                 }
 
                 $this->registrationCounter->assertCanReserve($lockedEvent, 1, $isAdmin);
-                $this->choiceCardQuota->assertCanReserve($lockedForm, [$answers['leader']]);
+                $this->selectionQuota->assertCanReserve($lockedForm, [$answers['leader']]);
 
                 $submission = $this->formAnswerWriter->create([
                     'answers' => $answers['leader'],
@@ -266,7 +266,7 @@ class FormSubmissionController extends Controller
             }
 
             FormSubmissionLimit::assertAvailable($lockedForm, $user);
-            $this->choiceCardQuota->assertCanReserve($lockedForm, [$answers]);
+            $this->selectionQuota->assertCanReserve($lockedForm, [$answers]);
 
             $this->formAnswerWriter->create([
                 'answers' => $answers,

@@ -5,6 +5,8 @@ namespace App\Services\Registration;
 use App\Models\Form;
 use App\Models\FormAnswer;
 use App\Models\FormField;
+use App\Models\FormSession;
+use App\Services\Form\FormSessionSchedule;
 use App\Support\FormFieldTypeMapping;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -34,7 +36,7 @@ final class FormAnswersExportService
     {
         return $form->formFields()
             ->orderBy('order')
-            ->get(['name', 'label', 'input_type', 'metadata'])
+            ->get(['form_id', 'name', 'label', 'input_type', 'metadata'])
             ->filter(fn (FormField $field): bool => ! $this->isDisplayOnly($field))
             ->flatMap(fn (FormField $field): array => $this->exportFields($field))
             ->values()
@@ -342,6 +344,16 @@ final class FormAnswersExportService
 
         if ($builderType === 'choice_cards') {
             return $this->choiceCardAnswerLabels($field);
+        }
+
+        if ($builderType === 'slot_picker') {
+            return FormSession::query()
+                ->where('form_id', $field->form_id)
+                ->get(['id', 'session_date', 'label'])
+                ->mapWithKeys(static fn (FormSession $session): array => [
+                    (string) $session->id => FormSessionSchedule::displayLabel($session),
+                ])
+                ->all();
         }
 
         return $this->searchableOptionLabels($field);
