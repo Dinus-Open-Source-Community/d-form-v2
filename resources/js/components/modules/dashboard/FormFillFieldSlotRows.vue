@@ -73,6 +73,9 @@ const isDateTimeField = computed(
         readMetaBoolean(props.ctx.metadata(props.field), 'withTime')
 );
 
+const isBirthDateField = computed(() => props.ctx.metadata(props.field).validationPreset === 'birth_date');
+const birthDateError = computed(() => (isBirthDateField.value ? props.ctx.fieldError(props.storageKey) : undefined));
+
 function dateTimeRule(key: 'min_date' | 'max_date'): string | undefined {
     const value = readRuleSet(props.ctx.metadata(props.field))[key];
 
@@ -335,6 +338,7 @@ async function pickFiles(files: File[]): Promise<void> {
 <template>
     <CardHeader :class="[ui.headerBorderClass, ui.cardHeaderSpacingClass]">
         <label
+            :id="`${storageKey}-label`"
             :for="storageKey"
             class="text-foreground flex flex-col items-start gap-0.5 text-sm font-semibold tracking-[-0.005em]"
         >
@@ -460,6 +464,29 @@ async function pickFiles(files: File[]): Promise<void> {
             :aria-invalid="Boolean(ctx.fieldError(storageKey))"
             @update:model-value="ctx.setAnswer(storageKey, $event)"
         />
+
+        <div
+            v-else-if="isBirthDateField"
+            role="group"
+            :aria-labelledby="`${storageKey}-label`"
+            :aria-describedby="birthDateError ? `${storageKey}-error` : undefined"
+        >
+            <DatePicker
+                :id="storageKey"
+                :model-value="textAnswer(storageKey)"
+                class="min-h-11"
+                :aria-invalid="Boolean(birthDateError)"
+                @update:model-value="setTextAnswer(storageKey, $event)"
+            />
+            <p
+                v-if="birthDateError"
+                :id="`${storageKey}-error`"
+                class="text-destructive mt-1.5 text-xs font-medium"
+                role="alert"
+            >
+                {{ birthDateError }}
+            </p>
+        </div>
 
         <DatePicker
             v-else-if="ctx.builderType(field) === 'date' || field.type === 'datePicker'"

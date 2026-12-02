@@ -4,6 +4,7 @@ import type { IBuilderField, IFieldOptionEntry } from '@/types/form-builder';
 import type { TFormPurpose } from '@/types/form';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
 import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
+import { updateBirthDatePresetMetadata } from '@/components/modules/builder/formBuilderDatePreset';
 import {
     convertFormDateBound,
     formDateTimeInputValue,
@@ -71,8 +72,10 @@ const isLockedSystemField = computed(
     () => props.field.name === 'du_course_uid' && props.field.metadata?.locked === true
 );
 const withTime = computed(() => readMetaBoolean(props.field.metadata ?? {}, 'withTime'));
+const isBirthDatePreset = computed(() => props.field.metadata?.validationPreset === 'birth_date');
 
 type TDateTimeRuleKey = 'min_date' | 'max_date';
+type TDateAgeKey = 'minAge' | 'maxAge';
 
 /** Integrasi redeem DU hanya untuk field pilihan kustom, bukan field sistem DU. */
 const duFieldEligible = computed<boolean>(
@@ -233,7 +236,50 @@ function setDateTimeMode(enabled: boolean): void {
         }
     }
 
+    if (enabled) {
+        delete metadata.validationPreset;
+        delete metadata.minAge;
+        delete metadata.maxAge;
+    }
+
     metadata.rules = rules;
+    emit('update:field', { ...props.field, metadata });
+}
+
+function setBirthDatePreset(enabled: boolean): void {
+    const metadata = updateBirthDatePresetMetadata(props.field.metadata ?? {}, enabled);
+    emit('update:field', { ...props.field, metadata });
+}
+
+function birthDateAgeValue(key: TDateAgeKey): string {
+    const value = props.field.metadata?.[key];
+
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+        return String(value);
+    }
+
+    if (typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value)) {
+        return value;
+    }
+
+    return '';
+}
+
+function updateBirthDateAge(key: TDateAgeKey, value: string | number): void {
+    const raw = String(value).trim();
+    const metadata: IBuilderField['metadata'] = { ...(props.field.metadata || {}) };
+
+    if (raw === '') {
+        delete metadata[key];
+    } else {
+        const age = Number(raw);
+        if (!/^\d+$/.test(raw) || !Number.isSafeInteger(age)) return;
+        const otherKey: TDateAgeKey = key === 'minAge' ? 'maxAge' : 'minAge';
+        const otherAge = birthDateAgeValue(otherKey);
+        if (otherAge !== '' && (key === 'minAge' ? age > Number(otherAge) : age < Number(otherAge))) return;
+        metadata[key] = age;
+    }
+
     emit('update:field', { ...props.field, metadata });
 }
 
@@ -968,12 +1014,64 @@ function readUploadLimit(value: unknown): number | string | undefined {
         <div v-if="field.type === 'date'" class="border-border/60 bg-muted/20 space-y-3 rounded-xl border px-4 py-3">
             <div class="flex items-center justify-between gap-4">
                 <div>
+                    <Label for="field-editor-birth-date-preset" class="text-sm font-medium">Tanggal lahir</Label>
+                    <p class="text-muted-foreground text-xs">Validasi tanggal dan umur berdasarkan kalender WIB.</p>
+                </div>
+                <Switch
+                    id="field-editor-birth-date-preset"
+                    :model-value="isBirthDatePreset"
+                    @update:model-value="(value) => setBirthDatePreset(Boolean(value))"
+                />
+            </div>
+
+            <div v-if="isBirthDatePreset" class="grid gap-3 sm:grid-cols-2">
+                <div class="flex flex-col gap-1.5">
+                    <Label for="field-editor-min-age" class="text-xs font-medium">Usia minimum</Label>
+                    <Input
+                        id="field-editor-min-age"
+                        type="number"
+                        min="0"
+                        step="1"
+                        :max="birthDateAgeValue('maxAge') || undefined"
+                        :model-value="birthDateAgeValue('minAge')"
+                        placeholder="Opsional"
+                        class="h-10 text-xs"
+                        @update:model-value="(value) => updateBirthDateAge('minAge', value)"
+                    />
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <Label for="field-editor-max-age" class="text-xs font-medium">Usia maksimum</Label>
+                    <Input
+                        id="field-editor-max-age"
+                        type="number"
+                        :min="birthDateAgeValue('minAge') || '0'"
+                        step="1"
+                        :model-value="birthDateAgeValue('maxAge')"
+                        placeholder="Opsional"
+                        class="h-10 text-xs"
+                        @update:model-value="(value) => updateBirthDateAge('maxAge', value)"
+                    />
+                </div>
+                <p class="text-muted-foreground text-xs sm:col-span-2">
+                    Kosongkan batas yang tidak diperlukan. Batas umur bersifat inklusif.
+                </p>
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+                <div>
                     <Label for="field-editor-with-time" class="text-sm font-medium">Sertakan jam</Label>
-                    <p class="text-muted-foreground text-xs">Tanggal dan jam disimpan sebagai waktu WIB.</p>
+                    <p class="text-muted-foreground text-xs">
+                        {{
+                            isBirthDatePreset
+                                ? 'Tidak dapat digunakan bersama preset tanggal lahir.'
+                                : 'Tanggal dan jam disimpan sebagai waktu WIB.'
+                        }}
+                    </p>
                 </div>
                 <Switch
                     id="field-editor-with-time"
                     :model-value="withTime"
+                    :disabled="isBirthDatePreset"
                     @update:model-value="(value) => setDateTimeMode(Boolean(value))"
                 />
             </div>

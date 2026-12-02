@@ -16,6 +16,36 @@ async function waitForHydration(page: Page): Promise<void> {
 }
 
 test.describe('FAB kanvas mobile', () => {
+    test('menambahkan komponen Tanggal Lahir dari sheet dan mempertahankan preset', async ({
+        page,
+        fixtureEvent,
+        fixtureForm,
+    }) => {
+        await page.goto(`/admin/events/${fixtureEvent.eventId}/forms/${fixtureForm.primary.formId}`, {
+            waitUntil: 'domcontentloaded',
+        });
+        await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
+        await waitForHydration(page);
+
+        await page.getByRole('button', { name: 'Add field' }).click();
+
+        const sheet = page.getByRole('dialog');
+        await expect(sheet).toBeVisible();
+        await page.getByPlaceholder('Search components...').fill('Tanggal Lahir');
+        await sheet.getByRole('button', { name: /Tanggal Lahir/ }).click();
+
+        await expect(sheet).toHaveCount(0);
+        await expect(page.locator('.fb-field-row')).toHaveCount(2);
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const editor = page.getByRole('dialog');
+        await expect(editor.getByRole('switch', { name: 'Tanggal lahir' })).toHaveAttribute('aria-checked', 'true');
+        await expect(editor.getByRole('switch', { name: 'Sertakan jam' })).toHaveAttribute('aria-checked', 'false');
+    });
+
     test('bulat, mengambang di atas bar aksi, dan tidak memfokuskan input pencarian', async ({
         page,
         fixtureEvent,

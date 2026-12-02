@@ -1,6 +1,7 @@
 import { isRecord } from '@/lib/isRecord';
 import { isFormBuilderFieldType } from '@/lib/formBuilderFieldType';
 import { createShortId, createUuid } from '@/lib/uuid';
+import type { IFormBuilderFieldTemplate, TFormBuilderPalettePreset } from '@/types/form-builder';
 
 /**
  * Operasi daftar field form builder yang dipakai `useFormBuilderWorkspace`.
@@ -24,6 +25,7 @@ export interface IFormBuilderFieldDragPayload {
     id?: string;
     type?: TFormBuilderType;
     label?: string;
+    preset?: TFormBuilderPalettePreset;
 }
 
 /** Akses daftar field yang dimiliki pemanggil (mis. `Ref` milik hook). */
@@ -34,7 +36,7 @@ export interface IFormBuilderFieldStore<T extends IFormBuilderListedField> {
 
 export interface ICreateFormBuilderFieldListOptions<T extends IFormBuilderListedField> {
     store: IFormBuilderFieldStore<T>;
-    createField: (type: TFormBuilderType, label: string) => T;
+    createField: (template: IFormBuilderFieldTemplate) => T;
     finalizeCreatedField?: (field: T) => T;
 }
 
@@ -42,9 +44,9 @@ export interface IFormBuilderFieldList<T extends IFormBuilderListedField> {
     /** Indeks field di daftar; `-1` bila tidak ada. */
     indexOf: (id: string) => number;
     /** Tambah field baru di akhir daftar. */
-    appendField: (type: TFormBuilderType, label: string) => T;
+    appendField: (template: IFormBuilderFieldTemplate) => T;
     /** Tambah field baru pada indeks drop (diklamp ke rentang daftar). */
-    insertNewField: (type: TFormBuilderType, label: string, insertIndex: number) => T;
+    insertNewField: (template: IFormBuilderFieldTemplate, insertIndex: number) => T;
     /** Salin field `id` tepat setelah aslinya; `null` bila id tidak ada. */
     duplicateField: (id: string) => T | null;
     /** Ganti field berdasarkan id; `false` bila id tidak ada. */
@@ -90,6 +92,7 @@ export function parseFormBuilderDragPayload(raw: string): IFormBuilderFieldDragP
     if (typeof parsed.id === 'string' && parsed.id !== '') payload.id = parsed.id;
     if (isFormBuilderFieldType(parsed.type)) payload.type = parsed.type;
     if (typeof parsed.label === 'string') payload.label = parsed.label;
+    if (payload.type === 'date' && parsed.preset === 'birth_date') payload.preset = 'birth_date';
 
     return payload;
 }
@@ -111,15 +114,15 @@ export function createFormBuilderFieldList<T extends IFormBuilderListedField>(
         return field;
     }
 
-    function appendField(type: TFormBuilderType, label: string): T {
-        const created = options.createField(type, label);
+    function appendField(template: IFormBuilderFieldTemplate): T {
+        const created = options.createField(template);
         const prepared = options.finalizeCreatedField === undefined ? created : options.finalizeCreatedField(created);
 
         return insert(prepared, store.read().length);
     }
 
-    function insertNewField(type: TFormBuilderType, label: string, insertIndex: number): T {
-        const created = options.createField(type, label);
+    function insertNewField(template: IFormBuilderFieldTemplate, insertIndex: number): T {
+        const created = options.createField(template);
         const prepared = options.finalizeCreatedField === undefined ? created : options.finalizeCreatedField(created);
 
         return insert(prepared, insertIndex);

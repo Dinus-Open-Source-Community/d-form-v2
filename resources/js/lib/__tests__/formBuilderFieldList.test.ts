@@ -5,6 +5,7 @@ import {
     type IFormBuilderFieldList,
 } from '@/lib/formBuilderFieldList';
 import { isFormBuilderFieldType } from '@/lib/formBuilderFieldType';
+import type { IFormBuilderFieldTemplate } from '@/types/form-builder';
 
 interface ITestField {
     id: string;
@@ -14,12 +15,12 @@ interface ITestField {
 }
 
 /** Factory deterministik: id berurutan agar urutan bisa diassert tanpa membaca randomUUID. */
-function createFieldFactory(): (type: TFormBuilderType, label: string) => ITestField {
+function createFieldFactory(): (template: IFormBuilderFieldTemplate) => ITestField {
     let counter = 0;
 
-    return (type: TFormBuilderType, label: string): ITestField => {
+    return (template: IFormBuilderFieldTemplate): ITestField => {
         counter += 1;
-        return { id: `id-${counter}`, label, name: `field_${counter}`, type };
+        return { id: `id-${counter}`, label: template.label, name: `field_${counter}`, type: template.type };
     };
 }
 
@@ -45,8 +46,8 @@ describe('createFormBuilderFieldList', () => {
         const store = createStore();
         const list = createList(store);
 
-        list.appendField('short_text', 'Pertama');
-        list.appendField('email', 'Kedua');
+        list.appendField({ type: 'short_text', label: 'Pertama' });
+        list.appendField({ type: 'email', label: 'Kedua' });
 
         expect(list.indexOf('id-1')).toBe(0);
         expect(list.indexOf('id-2')).toBe(1);
@@ -56,13 +57,13 @@ describe('createFormBuilderFieldList', () => {
     it('insertNewField menaruh field baru pada indeks drop dan mengklamp indeks di luar rentang', () => {
         const store = createStore();
         const list = createList(store);
-        list.appendField('short_text', 'A');
-        list.appendField('short_text', 'C');
+        list.appendField({ type: 'short_text', label: 'A' });
+        list.appendField({ type: 'short_text', label: 'C' });
 
-        const inserted = list.insertNewField('email', 'B', 1);
+        const inserted = list.insertNewField({ type: 'email', label: 'B' }, 1);
 
         expect(list.indexOf(inserted.id)).toBe(1);
-        expect(list.insertNewField('email', 'E', 99).id).toBe('id-4');
+        expect(list.insertNewField({ type: 'email', label: 'E' }, 99).id).toBe('id-4');
         expect(list.indexOf('id-4')).toBe(3);
     });
 
@@ -70,7 +71,7 @@ describe('createFormBuilderFieldList', () => {
         const store = createStore();
         const list = createList(store);
 
-        const original = list.appendField('dropdown', 'Pilihan');
+        const original = list.appendField({ type: 'dropdown', label: 'Pilihan' });
         const copy = list.duplicateField(original.id);
 
         expect(copy).not.toBeNull();
@@ -84,7 +85,7 @@ describe('createFormBuilderFieldList', () => {
     it('updateField dan deleteField melaporkan id yang tidak ditemukan tanpa mengubah daftar', () => {
         const store = createStore();
         const list = createList(store);
-        const field = list.appendField('short_text', 'A');
+        const field = list.appendField({ type: 'short_text', label: 'A' });
 
         expect(list.updateField({ ...field, label: 'Baru' })).toBe(true);
         expect(store.fields[0].label).toBe('Baru');
@@ -97,9 +98,9 @@ describe('createFormBuilderFieldList', () => {
     it('moveFieldToIndex memakai semantik gap drag: indeks tujuan dihitung sebelum sumber dilepas', () => {
         const store = createStore();
         const list = createList(store);
-        list.appendField('short_text', 'A');
-        list.appendField('short_text', 'B');
-        list.appendField('short_text', 'C');
+        list.appendField({ type: 'short_text', label: 'A' });
+        list.appendField({ type: 'short_text', label: 'B' });
+        list.appendField({ type: 'short_text', label: 'C' });
 
         // Geser A (indeks 0) ke gap setelah B (indeks 2) → urutan B, A, C.
         expect(list.moveFieldToIndex(0, 2)).toBe(true);
@@ -124,7 +125,7 @@ describe('createFormBuilderFieldList', () => {
             finalizeCreatedField: (field: ITestField): ITestField => ({ ...field, type: `${field.type}:scoped` }),
         });
 
-        const created = list.appendField('short_text', 'A');
+        const created = list.appendField({ type: 'short_text', label: 'A' });
 
         expect(created.type).toBe('short_text:scoped');
         expect(store.fields[0].type).toBe('short_text:scoped');
@@ -140,6 +141,20 @@ describe('parseFormBuilderDragPayload', () => {
         ['{"id":"abc","fromIndex":1,"isNew":false}', { isNew: false, id: 'abc' }],
     ])('membaca payload valid %s', (raw: string, expected: unknown) => {
         expect(parseFormBuilderDragPayload(raw)).toEqual(expected);
+    });
+
+    it('retains the birth-date preset only for date palette fields', () => {
+        expect(
+            parseFormBuilderDragPayload('{"isNew":true,"type":"date","label":"Tanggal Lahir","preset":"birth_date"}')
+        ).toEqual({ isNew: true, type: 'date', label: 'Tanggal Lahir', preset: 'birth_date' });
+        expect(
+            parseFormBuilderDragPayload('{"isNew":true,"type":"short_text","label":"Nama","preset":"birth_date"}')
+        ).toEqual({ isNew: true, type: 'short_text', label: 'Nama' });
+        expect(parseFormBuilderDragPayload('{"isNew":true,"type":"date","label":"Date","preset":"unknown"}')).toEqual({
+            isNew: true,
+            type: 'date',
+            label: 'Date',
+        });
     });
 
     it.each(['', '{bukan json', 'null', '[]', '"teks"'])('menolak payload non-objek %j', (raw: string) => {

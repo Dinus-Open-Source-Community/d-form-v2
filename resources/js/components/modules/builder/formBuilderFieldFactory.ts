@@ -1,10 +1,11 @@
-import type { IBuilderField } from '@/types/form-builder';
+import type { IBuilderField, IFormBuilderFieldTemplate } from '@/types/form-builder';
 import { createShortId, createUuid } from '@/lib/uuid';
 
 /**
  * New canvas fields (create + edit form) — matches the builder palette / toBackendField mapping.
  */
-export function createFormBuilderField(type: TFormBuilderType, label: string): IBuilderField {
+export function createFormBuilderField(template: IFormBuilderFieldTemplate): IBuilderField {
+    const { type, label } = template;
     const defaults: Partial<Record<TFormBuilderType, Partial<IBuilderField>>> = {
         dropdown: { options: [{ id: createUuid(), type: 'text', label: 'Option 1' }] },
         checkbox: { options: [{ id: createUuid(), type: 'text', label: 'Choice A' }] },
@@ -28,5 +29,11 @@ export function createFormBuilderField(type: TFormBuilderType, label: string): I
         metadata: {},
         is_append: false,
     };
-    return { ...base, ...(defaults[type] || {}) };
+    const field = { ...base, ...(defaults[type] || {}) };
+
+    if (type === 'date' && template.preset === 'birth_date') {
+        field.metadata = { ...field.metadata, validationPreset: 'birth_date', withTime: false };
+    }
+
+    return field;
 }

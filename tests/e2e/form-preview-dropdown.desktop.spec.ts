@@ -62,12 +62,12 @@ async function addDropdownField(page: Page): Promise<Locator> {
     return field;
 }
 
-async function addDateTimeField(page: Page): Promise<Locator> {
-    await page.getByPlaceholder('Cari komponen…').fill('Date & Time');
+async function addDatePaletteField(page: Page, label: string): Promise<Locator> {
+    await page.getByPlaceholder('Cari komponen…').fill(label);
 
     const paletteField = page
         .locator('aside[aria-label="Component palette"] [draggable="true"]')
-        .filter({ hasText: 'Date & Time' });
+        .filter({ hasText: label });
     await expect(paletteField).toHaveCount(1);
     await paletteField.dragTo(page.getByTestId('form-builder-canvas'), { targetPosition: { x: 140, y: 120 } });
 
@@ -75,6 +75,10 @@ async function addDateTimeField(page: Page): Promise<Locator> {
     await expect(field).toBeVisible();
 
     return field;
+}
+
+async function addDateTimeField(page: Page): Promise<Locator> {
+    return addDatePaletteField(page, 'Date & Time');
 }
 
 test.describe('form preview dropdown', () => {
@@ -134,5 +138,142 @@ test.describe('form preview dropdown', () => {
         } finally {
             cleanupOwnerFixture(form.identity);
         }
+    });
+
+    test('menyimpan preset tanggal lahir dan batas umur opsional di metadata field', async ({
+        page,
+        fixtureEvent,
+        fixtureForm,
+    }) => {
+        await openBuilder(page, {
+            identity: fixtureEvent,
+            eventId: fixtureEvent.eventId,
+            formId: fixtureForm.primary.formId,
+        });
+        await addDateTimeField(page);
+
+        const fieldEditor = page.getByRole('button', { name: /^Ubah field/ }).last();
+        await fieldEditor.click();
+
+        const drawer = page.getByRole('dialog');
+        const dateTimeSwitch = drawer.getByRole('switch', { name: 'Sertakan jam' });
+
+        await dateTimeSwitch.click();
+        await expect(dateTimeSwitch).toHaveAttribute('aria-checked', 'true');
+
+        const birthDateSwitch = drawer.getByRole('switch', { name: 'Tanggal lahir' });
+        await birthDateSwitch.click();
+        await expect(birthDateSwitch).toHaveAttribute('aria-checked', 'true');
+        await expect(dateTimeSwitch).toHaveAttribute('aria-checked', 'false');
+
+        await drawer.getByLabel('Usia minimum').fill('18');
+        await drawer.getByLabel('Usia maksimum').fill('120');
+        await drawer.getByRole('button', { name: 'Selesai' }).click();
+        await expect(page.getByTestId('autosave-status')).toContainText('Tersimpan', { timeout: 20_000 });
+
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForFunction((): boolean => {
+            const container = document.querySelector('#app');
+
+            return container !== null && Reflect.has(container, '__vue_app__');
+        });
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const persistedEditor = page.getByRole('dialog');
+        await expect(persistedEditor.getByRole('switch', { name: 'Tanggal lahir' })).toHaveAttribute(
+            'aria-checked',
+            'true'
+        );
+        await expect(persistedEditor.getByLabel('Usia minimum')).toHaveValue('18');
+        await expect(persistedEditor.getByLabel('Usia maksimum')).toHaveValue('120');
+        await expect(persistedEditor.getByRole('switch', { name: 'Sertakan jam' })).toHaveAttribute(
+            'aria-checked',
+            'false'
+        );
+    });
+
+    test('menambahkan field tanggal lahir dari palette dengan preset aktif', async ({
+        page,
+        fixtureEvent,
+        fixtureForm,
+    }) => {
+        await openBuilder(page, {
+            identity: fixtureEvent,
+            eventId: fixtureEvent.eventId,
+            formId: fixtureForm.primary.formId,
+        });
+        const birthDateField = await addDatePaletteField(page, 'Tanggal Lahir');
+
+        await expect(birthDateField).toContainText('Tanggal Lahir');
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const editor = page.getByRole('dialog');
+        await expect(editor.getByRole('switch', { name: 'Tanggal lahir' })).toHaveAttribute('aria-checked', 'true');
+        await expect(editor.getByRole('switch', { name: 'Sertakan jam' })).toHaveAttribute('aria-checked', 'false');
+        await expect(editor.getByLabel('Usia minimum')).toHaveValue('');
+        await expect(editor.getByLabel('Usia maksimum')).toHaveValue('');
+        await editor.getByRole('button', { name: 'Selesai' }).click();
+
+        await expect(page.getByTestId('autosave-status')).toContainText('Tersimpan', { timeout: 20_000 });
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForFunction((): boolean => {
+            const container = document.querySelector('#app');
+
+            return container !== null && Reflect.has(container, '__vue_app__');
+        });
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const persistedEditor = page.getByRole('dialog');
+        await expect(persistedEditor.getByRole('switch', { name: 'Tanggal lahir' })).toHaveAttribute(
+            'aria-checked',
+            'true'
+        );
+        await expect(persistedEditor.getByRole('switch', { name: 'Sertakan jam' })).toHaveAttribute(
+            'aria-checked',
+            'false'
+        );
+    });
+
+    test('menghapus batas tanggal dan jam yang tidak berlaku saat preset tanggal lahir diaktifkan', async ({
+        page,
+        fixtureEvent,
+        fixtureForm,
+    }) => {
+        await openBuilder(page, {
+            identity: fixtureEvent,
+            eventId: fixtureEvent.eventId,
+            formId: fixtureForm.primary.formId,
+        });
+        await addDateTimeField(page);
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const editor = page.getByRole('dialog');
+        const withTimeSwitch = editor.getByRole('switch', { name: 'Sertakan jam' });
+
+        await withTimeSwitch.click();
+        const minimumBound = editor.getByLabel('Tanggal dan jam minimum');
+        const maximumBound = editor.getByLabel('Tanggal dan jam maksimum');
+        await minimumBound.fill('2026-01-01T10:00');
+        await maximumBound.fill('2026-12-31T12:00');
+
+        await editor.getByRole('switch', { name: 'Tanggal lahir' }).click();
+        await expect(withTimeSwitch).toHaveAttribute('aria-checked', 'false');
+        await editor.getByRole('switch', { name: 'Tanggal lahir' }).click();
+        await withTimeSwitch.click();
+
+        await expect(minimumBound).toHaveValue('');
+        await expect(maximumBound).toHaveValue('');
     });
 });

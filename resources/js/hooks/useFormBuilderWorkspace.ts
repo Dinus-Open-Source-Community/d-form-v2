@@ -20,7 +20,7 @@ import {
 import { createFormBuilderField } from '@/components/modules/builder/formBuilderFieldFactory';
 import { createFormBuilderFieldList, parseFormBuilderDragPayload } from '@/lib/formBuilderFieldList';
 import { referralInsertIndexWithinSection, referralPositionForSectionIndex } from '@/lib/referralPlacement';
-import type { IBuilderField, IFormBuilderSection } from '@/types/form-builder';
+import type { IBuilderField, IFormBuilderFieldTemplate, IFormBuilderSection } from '@/types/form-builder';
 import type { IFormRegistrationMetadata } from '@/types/form';
 
 export type TFormBuilderInspectorMode = 'settings' | 'field';
@@ -280,7 +280,7 @@ export function useFormBuilderWorkspace(models: IFormBuilderWorkspaceModels, opt
     });
 
     function addField(template: IFormBuilderPaletteField, openEditorAfter = false): void {
-        const nf = fieldList.appendField(template.type, template.label);
+        const nf = fieldList.appendField(template);
         selectedFieldId.value = nf.id;
         inspectorMode.value = 'field';
         showAddSheet.value = false;
@@ -449,7 +449,11 @@ export function useFormBuilderWorkspace(models: IFormBuilderWorkspaceModels, opt
                 : globalInsertIndex(activeSectionId.value, dropIndex);
         if (data.isNew) {
             if (data.type === undefined || data.label === undefined || data.label === '') return;
-            const nf = fieldList.insertNewField(data.type, data.label, insertAt);
+            const template: IFormBuilderFieldTemplate =
+                data.preset === undefined
+                    ? { type: data.type, label: data.label }
+                    : { type: data.type, label: data.label, preset: data.preset };
+            const nf = fieldList.insertNewField(template, insertAt);
             selectedFieldId.value = nf.id;
             inspectorMode.value = 'field';
         } else if (data.id !== undefined) {

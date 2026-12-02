@@ -17,10 +17,9 @@ import {
     TextCursorInput,
     Minus,
 } from 'lucide-vue-next';
+import type { IFormBuilderFieldTemplate } from '@/types/form-builder';
 
-export interface IFormBuilderPaletteField {
-    type: TFormBuilderType;
-    label: string;
+export interface IFormBuilderPaletteField extends IFormBuilderFieldTemplate {
     icon: Component;
     description: string;
 }
@@ -81,7 +80,16 @@ const SOURCE: IFormBuilderPaletteCategory[] = [
         name: 'Date & Time',
         icon: Calendar,
         isOpen: false,
-        fields: [{ type: 'date', label: 'Date & Time', icon: Calendar, description: 'Choose a date and time' }],
+        fields: [
+            { type: 'date', label: 'Date & Time', icon: Calendar, description: 'Choose a date and time' },
+            {
+                type: 'date',
+                label: 'Tanggal Lahir',
+                icon: Calendar,
+                description: 'Tanggal lahir dengan validasi usia',
+                preset: 'birth_date',
+            },
+        ],
     },
     {
         name: 'Content',

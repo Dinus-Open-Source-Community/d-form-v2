@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { createFormBuilderField } from '@/components/modules/builder/formBuilderFieldFactory';
+
+describe('createFormBuilderField', () => {
+    it('creates a date field with the birth-date preset and no time input', () => {
+        const field = createFormBuilderField({
+            type: 'date',
+            label: 'Tanggal Lahir',
+            preset: 'birth_date',
+        });
+
+        expect(field).toMatchObject({
+            type: 'date',
+            label: 'Tanggal Lahir',
+            metadata: {
+                validationPreset: 'birth_date',
+                withTime: false,
+            },
+        });
+        expect(field.metadata).not.toHaveProperty('minAge');
+        expect(field.metadata).not.toHaveProperty('maxAge');
+    });
+});

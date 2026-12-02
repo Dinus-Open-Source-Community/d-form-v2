@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import type { TIconComponent } from '@/types/icons';
+import type { TFormBuilderPalettePreset } from '@/types/form-builder';
 import { GripVertical } from 'lucide-vue-next';
 
 const props = withDefaults(
@@ -9,6 +10,7 @@ const props = withDefaults(
         label: string;
         icon?: TIconComponent;
         description?: string;
+        preset?: TFormBuilderPalettePreset;
     }>(),
     { description: '' }
 );
@@ -27,7 +29,12 @@ const onDragStart = (event: DragEvent) => {
     event.dataTransfer.effectAllowed = 'copy';
     event.dataTransfer.setData(
         'application/json',
-        JSON.stringify({ type: props.type, label: props.label, isNew: true })
+        JSON.stringify({
+            type: props.type,
+            label: props.label,
+            isNew: true,
+            ...(props.preset === undefined ? {} : { preset: props.preset }),
+        })
     );
     event.dataTransfer.setDragImage(event.target, event.target.clientWidth / 2, 20);
     isDragging.value = true;

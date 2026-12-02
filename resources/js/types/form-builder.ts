@@ -7,6 +7,14 @@ export interface IFieldOptionEntry {
     imageUrl?: string;
 }
 
+export type TFormBuilderPalettePreset = 'birth_date';
+
+export interface IFormBuilderFieldTemplate {
+    type: TFormBuilderType;
+    label: string;
+    preset?: TFormBuilderPalettePreset;
+}
+
 /** A persisted form section used by the dashboard builder and public form flow. */
 export interface IFormBuilderSection {
     id: string;

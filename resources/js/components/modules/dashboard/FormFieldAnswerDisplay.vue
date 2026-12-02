@@ -183,6 +183,14 @@ const dateTimeAnswer = computed((): string | null => {
 
     return formatDateTime({ value: props.value, variant: 'date-time' }) || '—';
 });
+const birthDateAnswer = computed((): string | null => {
+    if (!props.field) return null;
+    if (formFieldApiType(props.field) !== 'datePicker' && formFieldBuilderType(props.field) !== 'date') return null;
+    if (readFieldMetadata(props.field).validationPreset !== 'birth_date') return null;
+    if (typeof props.value !== 'string' || props.value.trim() === '') return '—';
+
+    return formatDateTime({ value: props.value, variant: 'date-long' }) || '—';
+});
 
 const treatsAsFile = computed((): boolean => {
     if (!props.field) {
@@ -599,6 +607,13 @@ const attachmentKindLabel = computed((): string => {
             class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
         >
             {{ dateTimeAnswer }}
+        </p>
+
+        <p
+            v-else-if="birthDateAnswer !== null"
+            class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
+        >
+            {{ birthDateAnswer }}
         </p>
 
         <p v-else class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap">

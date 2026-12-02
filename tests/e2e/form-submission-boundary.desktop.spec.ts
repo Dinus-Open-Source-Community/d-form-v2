@@ -142,6 +142,22 @@ function createFixture(mode: TFixtureMode): IFixture {
     return JSON.parse(runArtisanCommand(['tinker', '--execute', command])) as IFixture;
 }
 
+/** Tambahkan field tanggal lahir dengan batas minimum yang sengaja menolak tanggal pilihan. */
+function addBirthDateField(formId: string): void {
+    runArtisanCommand([
+        'tinker',
+        '--execute',
+        `$form=App\\Models\\Form::findOrFail(${phpString(formId)});` +
+            `$form->formFields()->create([` +
+            `'label'=>'Tanggal lahir',` +
+            `'name'=>'birth_date',` +
+            `'input_type'=>'datePicker',` +
+            `'metadata'=>['builderType'=>'date','validationPreset'=>'birth_date','minAge'=>999,'rules'=>['required'=>true]],` +
+            `'order'=>2` +
+            `]);`,
+    ]);
+}
+
 function cleanupFixture(fixture: IFixture): void {
     const userIds = fixture.users.map((user: IFixtureUser): string => phpString(user.id)).join(',');
 
@@ -439,6 +455,30 @@ test.describe('AUDIT-P1-004 form submission request boundary', () => {
 
             await expect(page).toHaveURL(/\/forms\/[^/]+\/fill/);
             await expect(page.getByText(/maksimal 100 karakter/i).first()).toBeVisible();
+            expect(answerCount(fixture.formId)).toBe(0);
+        } finally {
+            cleanupFixture(fixture);
+        }
+    });
+
+    test('menampilkan error usia di dekat field tanggal lahir', async ({ page }) => {
+        const fixture = createFixture('single');
+        addBirthDateField(fixture.formId);
+
+        try {
+            await page.goto(fixture.fillPath);
+            await page.locator('#full_name').fill('Jane Doe');
+            await page.locator('#email_contact').fill('jane.doe@example.test');
+            await page.locator('#birth_date').click();
+
+            const dateCell = page.locator('[data-reka-calendar-cell-trigger]:not([disabled])').first();
+            await expect(dateCell).toBeVisible();
+            await dateCell.click();
+            await submitForm(page);
+
+            const birthDateError = page.locator('#birth_date-error');
+
+            await expect(birthDateError).toContainText(/umur minimal/i);
             expect(answerCount(fixture.formId)).toBe(0);
         } finally {
             cleanupFixture(fixture);
