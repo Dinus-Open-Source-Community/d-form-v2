@@ -23,11 +23,15 @@ class SendRegistrationRejectedJob implements ShouldQueue
     use Queueable;
     use TracksOutgoingEmail;
 
+    /** Bukan promoted: payload lama tidak memuat properti ini, dan unserialize tetap memberi default. */
+    public ?int $dispatchAttempt = null;
+
     public function __construct(
         public string $formAnswerId,
         ?string $deliveryKey = null,
-        public ?int $dispatchAttempt = null,
+        ?int $dispatchAttempt = null,
     ) {
+        $this->dispatchAttempt = $dispatchAttempt;
         $this->initializeEmailDelivery($deliveryKey);
     }
 
