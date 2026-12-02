@@ -67,6 +67,24 @@ class DoscomSsoProvider extends AbstractProvider implements ProviderInterface
     }
 
     /**
+     * Client HTTP berbatas waktu untuk pertukaran token dan userinfo.
+     *
+     * Tanpa override ini Socialite memakai `new Client([])` tanpa timeout, sehingga
+     * callback login menggantung selama server SSO menggantung. Client yang sudah
+     * dipasang lewat `setHttpClient()` (dipakai tes) tetap dihormati.
+     *
+     * @return \GuzzleHttp\Client
+     */
+    protected function getHttpClient()
+    {
+        if ($this->httpClient === null) {
+            $this->httpClient = OAuthHttpClientFactory::make(SocialProvider::DoscomSSO->value);
+        }
+
+        return $this->httpClient;
+    }
+
+    /**
      * Mengambil data profil mentah pengguna dari endpoint userinfo menggunakan access token.
      *
      * @param  string  $token  Access token yang diterima dari proses pertukaran token.
