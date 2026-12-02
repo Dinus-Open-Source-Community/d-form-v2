@@ -31,16 +31,37 @@ class SendRecruitmentNotificationJob implements ShouldQueue, ShouldBeEncrypted
         failed as private failTrackedOutgoingEmail;
     }
 
+    /** Bukan promoted: payload lama tidak memuat properti ini, dan unserialize tetap memberi default. */
+    public ?string $interviewId = null;
+
+    /** Bukan promoted: alasan yang sama seperti `$interviewId`. */
+    public ?array $revisionSections = null;
+
+    /** Bukan promoted: alasan yang sama seperti `$interviewId`. */
+    public ?string $revisionNotes = null;
+
+    /** Bukan promoted: alasan yang sama seperti `$interviewId`. */
+    public ?string $whatsappGroupUrl = null;
+
+    /** Bukan promoted: alasan yang sama seperti `$interviewId`. */
+    public ?string $qrEmailLogId = null;
+
     /** Initialize a notification with a stable QR delivery identity when an outbox row is supplied. */
     public function __construct(
         public string $applicationId,
         public string $templateKey,
-        public ?string $interviewId = null,
-        public ?array $revisionSections = null,
-        public ?string $revisionNotes = null,
-        public ?string $whatsappGroupUrl = null,
-        public ?string $qrEmailLogId = null,
+        ?string $interviewId = null,
+        ?array $revisionSections = null,
+        ?string $revisionNotes = null,
+        ?string $whatsappGroupUrl = null,
+        ?string $qrEmailLogId = null,
     ) {
+        $this->interviewId = $interviewId;
+        $this->revisionSections = $revisionSections;
+        $this->revisionNotes = $revisionNotes;
+        $this->whatsappGroupUrl = $whatsappGroupUrl;
+        $this->qrEmailLogId = $qrEmailLogId;
+
         $deliveryKey = $qrEmailLogId === null ? null : 'recruitment-qr:'.$qrEmailLogId;
         $this->initializeEmailDelivery($deliveryKey);
     }

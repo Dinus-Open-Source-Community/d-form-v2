@@ -23,12 +23,15 @@ class SendTeamInvitationLeaderNoticeJob implements ShouldQueue, ShouldBeEncrypte
     use Queueable;
     use TracksOutgoingEmail;
 
+    /** Shown only in the leader decline email; not stored on FormAnswer. */
+    public ?string $declineReason = null;
+
     public function __construct(
         public string $memberFormAnswerId,
         public string $decision,
-        /** Shown only in the leader decline email; not stored on FormAnswer. */
-        public ?string $declineReason = null,
+        ?string $declineReason = null,
     ) {
+        $this->declineReason = $declineReason;
         $this->initializeEmailDelivery();
     }
 
