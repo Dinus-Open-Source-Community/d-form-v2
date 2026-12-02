@@ -1,5 +1,6 @@
 # Dokumentasi perubahan — Farras
 
+- [farrasChanges02-12-2026-DFORM-TBD.md](./farrasChanges02-12-2026-DFORM-TBD.md) | Kuota Choice Cards dan Slot Picker memakai satu service; status penolakan/pembatalan melepaskan kursi secara idempoten dan tersedia tes race opt-in MySQL.
 - [farrasChanges01-12-2026-DFORM-TBD.md](./farrasChanges01-12-2026-DFORM-TBD.md) | Backend Slot Picker: sesi terjadwal dengan validasi ketersediaan, reservasi kuota per peserta, scan dan export memakai sesi pilihan tanpa migration.
 - [farrasChanges01-12-2026-choice-cards.md](./farrasChanges01-12-2026-choice-cards.md) | Backend Choice Cards: validasi metadata, kuota per peserta dengan konflik 409, ketersediaan opsi, serta jawaban berlabel tanpa migration.
 - [farrasChanges01-12-2026-matrix.md](./farrasChanges01-12-2026-matrix.md) | Backend Matrix: validasi metadata dan jawaban, penyimpanan sesuai urutan baris, serta export CSV satu kolom per baris tanpa migration.

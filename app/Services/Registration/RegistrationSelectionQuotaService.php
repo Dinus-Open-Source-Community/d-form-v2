@@ -57,13 +57,9 @@ final class RegistrationSelectionQuotaService
             $availableByField = [];
 
             foreach ($quotasByField as $fieldName => $options) {
+                $usedByOption = $this->activeReservationCounts($form, $fieldName, array_keys($options));
                 foreach ($options as $optionId => $quota) {
-                    $usedSeats = FormAnswer::query()
-                        ->where('form_id', $form->id)
-                        ->excludeRejectedSubmissions()
-                        ->where("answers->{$fieldName}", $optionId)
-                        ->count();
-                    $availableByField[$fieldName][$optionId] = $usedSeats < $quota;
+                    $availableByField[$fieldName][$optionId] = ($usedByOption[$optionId] ?? 0) < $quota;
                 }
             }
 
@@ -128,19 +124,16 @@ final class RegistrationSelectionQuotaService
                 }
             }
 
+            $usedByOption = $this->activeReservationCounts(
+                $form,
+                $fieldName,
+                array_keys($requested),
+                $excludeAnswerId,
+            );
+
             foreach ($requested as $optionId => $requestedSeats) {
                 $quota = $options[$optionId];
-                $usedSeats = FormAnswer::query()
-                    ->where('form_id', $form->id)
-                    ->excludeRejectedSubmissions()
-                    ->where("answers->{$fieldName}", $optionId)
-                    ->when(
-                        $excludeAnswerId !== null,
-                        static fn ($query) => $query->where('id', '!=', $excludeAnswerId),
-                    )
-                    ->count();
-
-                if ($usedSeats + $requestedSeats > $quota) {
+                if (($usedByOption[$optionId] ?? 0) + $requestedSeats > $quota) {
                     throw new ConflictHttpException(__('This choice is no longer available.'));
                 }
             }
