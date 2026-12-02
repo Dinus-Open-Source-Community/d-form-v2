@@ -41,6 +41,10 @@ interface ICurrencyAnswerSnapshot {
     value: number | null;
 }
 
+interface ISearchableDropdownAnswerSnapshot {
+    value: string | null;
+}
+
 interface ISubmitResult {
     status: number;
     locationPath: string;
@@ -174,6 +178,25 @@ function addCurrencyField(formId: string): void {
     ]);
 }
 
+function addSearchableDropdownField(formId: string): void {
+    runArtisanCommand([
+        'tinker',
+        '--execute',
+        `$form=App\\Models\\Form::findOrFail(${phpString(formId)});` +
+            `$form->formFields()->create([` +
+            `'label'=>'Country','name'=>'country','input_type'=>'selectInput','order'=>2,` +
+            `'metadata'=>[` +
+            `'builderType'=>'dropdown','searchable'=>true,'is_multiple'=>false,` +
+            `'optionChoices'=>[` +
+            `['id'=>'country-id','type'=>'text','label'=>'Indonesia'],` +
+            `['id'=>'country-jp','type'=>'text','label'=>'Jepang']` +
+            `],` +
+            `'rules'=>['required'=>true,'in'=>'Indonesia,Jepang']` +
+            `]` +
+            `]);`,
+    ]);
+}
+
 function cleanupFixture(fixture: IFixture): void {
     const userIds = fixture.users.map((user: IFixtureUser): string => phpString(user.id)).join(',');
 
@@ -216,6 +239,14 @@ function readCurrencyAnswer(formId: string): ICurrencyAnswerSnapshot {
         `echo json_encode(['value'=>$answer===null?null:($answer->answers['currency_amount'] ?? null)]);`;
 
     return JSON.parse(runArtisanCommand(['tinker', '--execute', command])) as ICurrencyAnswerSnapshot;
+}
+
+function readSearchableDropdownAnswer(formId: string): ISearchableDropdownAnswerSnapshot {
+    const command =
+        `$answer=App\\Models\\FormAnswer::where('form_id',${phpString(formId)})->first();` +
+        `echo json_encode(['value'=>$answer===null?null:($answer->answers['country'] ?? null)]);`;
+
+    return JSON.parse(runArtisanCommand(['tinker', '--execute', command])) as ISearchableDropdownAnswerSnapshot;
 }
 
 function answerCount(formId: string): number {
@@ -516,6 +547,35 @@ test.describe('AUDIT-P1-004 form submission request boundary', () => {
             await submitForm(page);
             await expect(page).toHaveURL(/\/admin\/events\//);
             expect(readCurrencyAnswer(fixture.formId).value).toBe(1_250_000);
+        } finally {
+            cleanupFixture(fixture);
+        }
+    });
+
+    test('searchable dropdown filters locally and submits the stable option ID', async ({ page }) => {
+        const fixture = createFixture('single');
+
+        try {
+            addSearchableDropdownField(fixture.formId);
+            await page.goto(fixture.fillPath);
+            await page.locator('#full_name').fill('Jane Doe');
+            await page.locator('#email_contact').fill('jane.doe@example.test');
+
+            const dropdown = page.getByRole('combobox', { name: 'Country' });
+            await dropdown.click();
+
+            const search = page.getByRole('searchbox', { name: 'Cari opsi' });
+            await search.fill('Jepang');
+            await expect(search).toBeVisible();
+            await expect(page.getByRole('option', { name: /Indonesia/ })).toHaveCount(0);
+            await expect(page.getByRole('option', { name: /Jepang/ })).toBeVisible();
+            await search.press('ArrowDown');
+            await search.press('Enter');
+            await expect(dropdown).toContainText('Jepang');
+
+            await submitForm(page);
+            await expect(page).toHaveURL(/\/admin\/events\//);
+            expect(readSearchableDropdownAnswer(fixture.formId).value).toBe('country-jp');
         } finally {
             cleanupFixture(fixture);
         }

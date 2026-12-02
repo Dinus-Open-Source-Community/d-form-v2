@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, type UnwrapNestedRefs } from 'vue';
 import { CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
+import { SearchableSelect } from '@/components/ui/searchable-select';
 import FormDateTimePicker from '@/components/core/FormDateTimePicker.vue';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -66,6 +67,26 @@ const isFileField = computed(() =>
 /** Field kelas sistem DU: pilihan kelas tampil sebagai kartu centang, bukan dropdown. */
 const isDuClassField = computed<boolean>(
     () => props.field.name === 'du_course_uid' || props.ctx.metadata(props.field).options_source === 'du_catalog'
+);
+
+const isSearchableDropdown = computed<boolean>(() => {
+    const metadata = props.ctx.metadata(props.field);
+    const optionSource = metadata.options_source;
+
+    return (
+        props.ctx.builderType(props.field) === 'dropdown' &&
+        props.field.type === 'select' &&
+        !props.ctx.isMultipleSelect(props.field) &&
+        readMetaBoolean(metadata, 'searchable') &&
+        !isDuClassField.value &&
+        (typeof optionSource !== 'string' || optionSource.trim() === '')
+    );
+});
+
+const searchableDropdownOptions = computed(() =>
+    props.ctx
+        .getOptionRows(props.field)
+        .flatMap((row) => (row.optionId ? [{ value: row.optionId, label: row.label }] : []))
 );
 
 const isDateTimeField = computed(
@@ -664,6 +685,21 @@ async function pickFiles(files: File[]): Promise<void> {
                 />
             </label>
         </div>
+
+        <SearchableSelect
+            v-else-if="isSearchableDropdown"
+            :id="storageKey"
+            :model-value="textAnswer(storageKey)"
+            :options="searchableDropdownOptions"
+            :placeholder="ctx.getPlaceholder(field) || 'Select an option'"
+            search-placeholder="Cari opsi"
+            empty-text="Tidak ada opsi yang cocok."
+            :aria-label="field.label"
+            :aria-invalid="ctx.fieldError(storageKey) ? true : undefined"
+            :show-initials="false"
+            class="h-11 min-h-11"
+            @update:model-value="setTextAnswer(storageKey, $event)"
+        />
 
         <StyledSelect
             v-else-if="

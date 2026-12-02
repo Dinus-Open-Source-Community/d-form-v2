@@ -94,6 +94,42 @@ class SearchableDropdownValidationTest extends TestCase
         $this->assertSame('option-is', $answer->answers['major']);
     }
 
+    public function test_backfilled_dropdown_accepts_the_generated_option_id(): void
+    {
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+        $field = FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'selectInput',
+            'name' => 'major',
+            'label' => 'Program studi',
+            'order' => 1,
+            'metadata' => [
+                'builderType' => 'dropdown',
+                'is_multiple' => false,
+                'rules' => ['required' => true, 'in' => 'Teknik Informatika,Sistem Informasi'],
+            ],
+        ]);
+
+        /** @var \Illuminate\Database\Migrations\Migration $migration */
+        $migration = require database_path('migrations/2026_12_02_000001_backfill_searchable_dropdown_metadata.php');
+        $migration->up();
+
+        $optionChoices = $field->fresh()->metadata->get('optionChoices');
+        $selectedOptionId = $optionChoices[1]['id'];
+
+        $this->actingAs($this->member())
+            ->postJson(
+                route('dashboard.forms.submission', ['event' => $event, 'form' => $form], false),
+                ['major' => $selectedOptionId],
+            )
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $answer = FormAnswer::query()->where('form_id', $form->id)->firstOrFail();
+        $this->assertSame($selectedOptionId, $answer->answers['major']);
+    }
+
     public function test_searchable_dropdown_rejects_an_unknown_id_or_an_option_label(): void
     {
         foreach (['option-unknown', 'Teknik Informatika'] as $value) {

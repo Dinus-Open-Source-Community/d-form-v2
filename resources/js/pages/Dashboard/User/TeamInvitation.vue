@@ -8,8 +8,9 @@ import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { SimpleSelect, type SimpleSelectOption } from '@/components/ui/simple-select';
-import { readFieldMetadata, readFieldRules } from '@/lib/formFieldMetadata';
+import { SimpleSelect } from '@/components/ui/simple-select';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
+import { readFieldMetadata, readFieldRules, readMetaBoolean } from '@/lib/formFieldMetadata';
 import FormParagraphContent from '@/components/core/FormParagraphContent.vue';
 import { isCheckboxOptionSelected, toggleCheckboxSelection } from '@/lib/formCheckboxAnswers';
 import { getFormFieldOptionRows, formFieldBuilderType } from '@/lib/formFieldOptions';
@@ -60,8 +61,13 @@ function builderType(field: IFormField): string {
     return formFieldBuilderType(field);
 }
 
-function dropdownOptions(field: IFormField): SimpleSelectOption[] {
-    return getFormFieldOptionRows(field).map((row) => ({ value: row.label, label: row.label }));
+function dropdownOptions(field: IFormField): SearchableSelectOption[] {
+    const searchable = readMetaBoolean(readFieldMetadata(field), 'searchable');
+    const rows = getFormFieldOptionRows(field);
+
+    return searchable
+        ? rows.flatMap((row) => (row.optionId ? [{ value: row.optionId, label: row.label }] : []))
+        : rows.map((row) => ({ value: row.label, label: row.label }));
 }
 
 const appendableFields = computed(() => props.fields.filter((f) => f.is_append));
@@ -401,6 +407,20 @@ function submitDeclineFromDialog() {
                                     {{ row.label }}
                                 </label>
                             </div>
+                            <SearchableSelect
+                                v-else-if="
+                                    field.type === 'select' && readMetaBoolean(readFieldMetadata(field), 'searchable')
+                                "
+                                v-model="confirmForm[field.name] as string"
+                                :options="dropdownOptions(field)"
+                                :id="`invite-select-${field.name}`"
+                                placeholder="Select"
+                                search-placeholder="Cari opsi"
+                                empty-text="Tidak ada opsi yang cocok."
+                                :aria-label="field.label"
+                                :show-initials="false"
+                                class="border-border/80 bg-background/80 h-10 w-full text-xs sm:text-sm"
+                            />
                             <SimpleSelect
                                 v-else-if="field.type === 'select'"
                                 v-model="confirmForm[field.name] as string"

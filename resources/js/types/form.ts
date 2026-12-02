@@ -92,8 +92,13 @@ export interface IFormCurrencyInputValue {
     hasRejectedCharacters: boolean;
 }
 
-/** One row in checkbox / radio / dropdown image+label choices on the fill page */
-export type TFormFillOptionRow = { type: 'text' | 'image'; label: string; imageSrc?: string };
+/** One option rendered on the fill page; searchable dropdowns also retain the stored option ID. */
+export type TFormFillOptionRow = {
+    type: 'text' | 'image';
+    label: string;
+    optionId?: string;
+    imageSrc?: string;
+};
 
 /** One participation slot for a fill field: `null` = the leader/primary answer, `>= 0` = bundle participant. */
 export interface IFormFieldParticipationSlot {
@@ -172,6 +177,8 @@ export interface IFormFieldMetadata {
     is_multiple?: boolean;
     /** Includes a time input when a date field is rendered. */
     withTime?: boolean;
+    /** Enables client-side search for a static single-select dropdown. */
+    searchable?: boolean;
     maxStars?: number;
     maxLength?: number;
     /** Harga per submission dalam rupiah; 0 atau absen berarti field biasa. */

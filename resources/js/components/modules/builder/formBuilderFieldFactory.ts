@@ -7,7 +7,10 @@ import { createShortId, createUuid } from '@/lib/uuid';
 export function createFormBuilderField(template: IFormBuilderFieldTemplate): IBuilderField {
     const { type, label } = template;
     const defaults: Partial<Record<TFormBuilderType, Partial<IBuilderField>>> = {
-        dropdown: { options: [{ id: createUuid(), type: 'text', label: 'Option 1' }] },
+        dropdown: {
+            options: [{ id: createUuid(), type: 'text', label: 'Option 1' }],
+            metadata: { searchable: true },
+        },
         checkbox: { options: [{ id: createUuid(), type: 'text', label: 'Choice A' }] },
         radio: { options: [{ id: createUuid(), type: 'text', label: 'Radio 1' }] },
         rating: { metadata: { maxStars: 5 } },

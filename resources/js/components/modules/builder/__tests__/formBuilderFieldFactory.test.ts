@@ -36,4 +36,14 @@ describe('createFormBuilderField', () => {
             },
         });
     });
+
+    it('creates dropdown fields as searchable comboboxes', () => {
+        const field = createFormBuilderField({
+            type: 'dropdown',
+            label: 'Dropdown',
+        });
+
+        expect(field.metadata.searchable).toBe(true);
+        expect(field.options[0]?.id).toBeTruthy();
+    });
 });

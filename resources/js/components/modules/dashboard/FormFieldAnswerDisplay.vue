@@ -286,6 +286,14 @@ const isSelectSingle = computed((): boolean => {
     return props.field.type === 'select' && !isMultipleChoice.value;
 });
 
+const isSearchableDropdown = computed((): boolean => {
+    if (!props.field) {
+        return false;
+    }
+
+    return isSelectSingle.value && readMetaBoolean(readFieldMetadata(props.field), 'searchable');
+});
+
 const matchedOptionRows = computed(() => {
     if (!props.field) {
         return [];
@@ -297,7 +305,9 @@ const matchedOptionRows = computed(() => {
         return rows.filter((r) => set.has(r.label));
     }
     if (typeof v === 'string' && v !== '') {
-        return rows.filter((r) => r.label === v);
+        return rows.filter((row) =>
+            isSearchableDropdown.value ? row.optionId === v || row.label === v : row.label === v
+        );
     }
     return [];
 });

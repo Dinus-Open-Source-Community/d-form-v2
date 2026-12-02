@@ -31,6 +31,22 @@ export interface IFormBuilderPaletteCategory {
     fields: IFormBuilderPaletteField[];
 }
 
+/** Filter palette fields by their visible label, description, or registered type. */
+export function filterFormBuilderPaletteFields(
+    fields: IFormBuilderPaletteField[],
+    query: string
+): IFormBuilderPaletteField[] {
+    const normalizedQuery = query.trim().toLowerCase();
+    if (normalizedQuery === '') return fields;
+
+    return fields.filter(
+        (field) =>
+            field.label.toLowerCase().includes(normalizedQuery) ||
+            field.description.toLowerCase().includes(normalizedQuery) ||
+            field.type.toLowerCase().includes(normalizedQuery)
+    );
+}
+
 /** Registered types retained for legacy or system flows, not offered as new palette fields. */
 export const FORM_BUILDER_PALETTE_EXCLUDED_TYPES: readonly TFormBuilderType[] = [
     'nik',

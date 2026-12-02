@@ -14,6 +14,7 @@ import { createUuid } from '@/lib/uuid';
 import type { IFormBannerState } from '@/components/modules/builder/formBanner';
 import {
     cloneFormBuilderPalette,
+    filterFormBuilderPaletteFields,
     type IFormBuilderPaletteCategory,
     type IFormBuilderPaletteField,
 } from '@/components/modules/builder/formBuilderPalette';
@@ -50,6 +51,7 @@ export function useFormBuilderWorkspace(models: IFormBuilderWorkspaceModels, opt
     const openCategoryName = ref<string | null>(null);
 
     const searchQuery = ref<string>('');
+    const categorySearchQueries = ref<Record<string, string>>({});
     const selectedFieldId = ref<string | null>(null);
     /**
      * Satu sumber kebenaran sesi drag. Semua nilai UI drag diturunkan sebagai computed
@@ -230,12 +232,7 @@ export function useFormBuilderWorkspace(models: IFormBuilderWorkspaceModels, opt
             .map((cat) => ({
                 ...cat,
                 isOpen: true,
-                fields: cat.fields.filter(
-                    (f) =>
-                        f.label.toLowerCase().includes(q) ||
-                        f.description.toLowerCase().includes(q) ||
-                        f.type.includes(q)
-                ),
+                fields: filterFormBuilderPaletteFields(cat.fields, q),
             }))
             .filter((cat) => cat.fields.length > 0);
     });
@@ -557,6 +554,7 @@ export function useFormBuilderWorkspace(models: IFormBuilderWorkspaceModels, opt
     return {
         categories,
         searchQuery,
+        categorySearchQueries,
         filteredCategories,
         openCategoryName,
         selectedFieldId,

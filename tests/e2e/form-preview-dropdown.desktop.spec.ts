@@ -129,6 +129,50 @@ test.describe('form preview dropdown', () => {
         }
     });
 
+    test('canvas dropdown membuka combobox dan pencarian tanpa menghalangi editor field', async ({
+        page,
+    }, testInfo) => {
+        const form = createAdminOwnedForm(testInfo);
+
+        try {
+            await openBuilder(page, form);
+            const field = await addDropdownField(page);
+            const dropdown = field.getByRole('combobox', { name: 'Dropdown' });
+
+            await dropdown.click();
+            const search = page.getByRole('searchbox', { name: 'Cari opsi' });
+            await expect(search).toBeFocused();
+            await search.fill('Option 2');
+            await expect(page.getByRole('option', { name: /Option 1/ })).toHaveCount(0);
+            await expect(page.getByRole('option', { name: /Option 2/ })).toBeVisible();
+            await search.press('ArrowDown');
+            await search.press('Enter');
+            await expect(dropdown).toContainText('Option 2');
+
+            await field.getByRole('button', { name: /^Ubah field/ }).click();
+            const editor = page.getByRole('dialog');
+            await expect(editor.getByRole('switch', { name: 'Pencarian opsi' })).toHaveCount(0);
+            await expect(editor).toBeVisible();
+            await editor.getByRole('button', { name: 'Selesai' }).click();
+            await page.getByRole('button', { name: 'Pratinjau formulir' }).filter({ visible: true }).first().click();
+
+            const preview = page.getByRole('dialog', { name: 'Pratinjau formulir' });
+            const previewDropdown = preview.getByRole('combobox', { name: 'Dropdown' });
+
+            await previewDropdown.click();
+            const previewSearch = preview.getByRole('searchbox', { name: 'Cari opsi' });
+            await previewSearch.fill('Option 1');
+            await expect(previewSearch).toBeVisible();
+            await expect(preview.getByRole('option', { name: /Option 2/ })).toHaveCount(0);
+            await expect(preview.getByRole('option', { name: /Option 1/ })).toBeVisible();
+            await previewSearch.press('Escape');
+            await expect(preview.getByRole('option')).toHaveCount(0);
+            await expect(preview).toBeVisible();
+        } finally {
+            cleanupOwnerFixture(form.identity);
+        }
+    });
+
     test('menampilkan tanggal dan jam sebagai satu kontrol pada pratinjau', async ({ page }, testInfo) => {
         const form = createAdminOwnedForm(testInfo);
 

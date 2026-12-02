@@ -49,6 +49,18 @@ describe('builder field contract mapping', () => {
             expect(fromBackendField(backend).type).toBe(builderType);
         }
     });
+
+    it('serializes static dropdowns with searchable metadata and stable option IDs', () => {
+        const field = builderField({
+            type: 'dropdown',
+            options: [{ id: 'option-a', type: 'text', label: 'Alpha' }],
+        });
+
+        expect(backendMetaOf(toBackendFields([field]), 'field_1')).toMatchObject({
+            searchable: true,
+            optionChoices: [{ id: 'option-a', label: 'Alpha' }],
+        });
+    });
 });
 
 describe('DU system field mapping', () => {

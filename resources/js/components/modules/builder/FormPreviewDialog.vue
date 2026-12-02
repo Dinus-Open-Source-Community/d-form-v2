@@ -9,6 +9,7 @@ import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { DatePicker } from '@/components/ui/date-picker';
 import FormDateTimePicker from '@/components/core/FormDateTimePicker.vue';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,7 +17,7 @@ import FormParagraphContent from '@/components/core/FormParagraphContent.vue';
 import FormPriceBlock from '@/components/core/FormPriceBlock.vue';
 import { formFieldPrice } from '@/lib/formPrice';
 import { Checkbox } from '@/components/ui/checkbox';
-import { SimpleSelect, type SimpleSelectOption } from '@/components/ui/simple-select';
+import { SimpleSelect } from '@/components/ui/simple-select';
 import type { TFormFieldRules } from '@/types/form';
 import type { IBuilderField } from '@/types/form-builder';
 
@@ -163,11 +164,21 @@ function optionEntries(field: IBuilderField): IFieldOptionEntry[] {
     return field.options ?? [];
 }
 
-function dropdownOptions(field: IBuilderField): SimpleSelectOption[] {
+function dropdownOptions(field: IBuilderField): SearchableSelectOption[] {
     return optionEntries(field).map((opt, oi) => ({
         value: String(opt.id || `option-${oi}`),
         label: optionLabel(opt),
     }));
+}
+
+function isSearchableDropdown(field: IBuilderField): boolean {
+    const optionSource = field.metadata.options_source;
+
+    return (
+        field.type === 'dropdown' &&
+        readMetaBoolean(field.metadata, 'searchable') &&
+        (typeof optionSource !== 'string' || optionSource.trim() === '')
+    );
 }
 
 function choiceThumb(url: string | undefined): string {
@@ -373,7 +384,22 @@ function ratingStars(field: IBuilderField): number[] {
                                 />
 
                                 <div v-else-if="field.type === 'dropdown'">
+                                    <SearchableSelect
+                                        v-if="isSearchableDropdown(field)"
+                                        :id="`preview-field-${field.id}`"
+                                        :model-value="dropdownSelection[field.id] ?? ''"
+                                        :options="dropdownOptions(field)"
+                                        :placeholder="field.placeholder?.trim() || 'Pilih salah satu…'"
+                                        search-placeholder="Cari opsi"
+                                        empty-text="Tidak ada opsi yang cocok."
+                                        :aria-label="field.label"
+                                        :aria-required="field.required || undefined"
+                                        :show-initials="false"
+                                        class="bg-muted/20 h-11 w-full text-sm"
+                                        @update:model-value="dropdownSelection[field.id] = $event"
+                                    />
                                     <SimpleSelect
+                                        v-else
                                         :id="`preview-field-${field.id}`"
                                         :model-value="dropdownSelection[field.id] ?? ''"
                                         :options="dropdownOptions(field)"

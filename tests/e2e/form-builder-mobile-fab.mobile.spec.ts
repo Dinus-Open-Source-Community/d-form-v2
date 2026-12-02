@@ -46,6 +46,33 @@ test.describe('FAB kanvas mobile', () => {
         await expect(editor.getByRole('switch', { name: 'Sertakan jam' })).toHaveAttribute('aria-checked', 'false');
     });
 
+    test('combobox dropdown pada canvas dapat dicari dan dipilih dengan sentuhan', async ({
+        page,
+        fixtureEvent,
+        fixtureForm,
+    }) => {
+        await page.goto(`/admin/events/${fixtureEvent.eventId}/forms/${fixtureForm.primary.formId}`, {
+            waitUntil: 'domcontentloaded',
+        });
+        await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
+        await waitForHydration(page);
+
+        await page.getByRole('button', { name: 'Add field' }).click();
+        const palette = page.getByRole('dialog');
+        await page.getByPlaceholder('Search components...').fill('Dropdown');
+        await palette.getByRole('button', { name: /Dropdown/ }).click();
+
+        const field = page.locator('.fb-field-row').last();
+        const dropdown = field.getByRole('combobox', { name: 'Dropdown' });
+
+        await dropdown.tap();
+        await page.getByRole('searchbox', { name: 'Cari opsi' }).fill('Option 2');
+        await expect(page.getByRole('option', { name: /Option 1/ })).toHaveCount(0);
+        await expect(page.getByRole('option', { name: /Option 2/ })).toBeVisible();
+        await page.getByRole('option', { name: /Option 2/ }).tap();
+        await expect(dropdown).toContainText('Option 2');
+    });
+
     test('bulat, mengambang di atas bar aksi, dan tidak memfokuskan input pencarian', async ({
         page,
         fixtureEvent,

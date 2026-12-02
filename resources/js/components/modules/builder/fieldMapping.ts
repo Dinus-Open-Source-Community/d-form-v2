@@ -505,6 +505,7 @@ export function toBackendField(f: IBuilderField, order: number): IBackendField {
                 type: 'select',
                 metadata: withMeta(f, {
                     is_multiple: false,
+                    searchable: true,
                     rules: { ...req, in: inCsv },
                     builderType: 'dropdown',
                     optionChoices: choices,

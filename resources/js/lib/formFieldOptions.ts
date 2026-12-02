@@ -117,6 +117,7 @@ function fallbackOptionLabels(field: IFormField): string[] {
 }
 
 type OptionChoiceRaw = {
+    id?: unknown;
     type?: unknown;
     label?: unknown;
     value?: unknown;
@@ -181,10 +182,12 @@ function parseOptionChoicesRows(value: unknown, builderType: string): TFormFillO
         const isImageType = rawType === 'image';
         const rowType: 'text' | 'image' = builderType === 'dropdown' ? 'text' : isImageType ? 'image' : 'text';
         const rawUrl = asNonEmptyString(typedItem.imageUrl) ?? asNonEmptyString(typedItem.image_url);
+        const optionId = asNonEmptyString(typedItem.id);
 
         rows.push({
             type: rowType,
             label: resolvedLabel,
+            ...(optionId ? { optionId } : {}),
             imageSrc: rowType === 'image' && rawUrl ? normalizePublicStorageUrl(rawUrl) : undefined,
         });
     }
