@@ -20,11 +20,19 @@ class DispatchFormReviewEmailOutboxJob implements ShouldQueue
 
     public int $timeout = 30;
 
+    /** Bukan promoted: payload lama tidak memuat properti ini, dan unserialize tetap memberi default. */
+    public bool $claimed = false;
+
+    /** Bukan promoted: alasan yang sama seperti `$claimed`. */
+    public ?int $claimAttempt = null;
+
     public function __construct(
         public string $outboxId,
-        public bool $claimed = false,
-        public ?int $claimAttempt = null,
+        bool $claimed = false,
+        ?int $claimAttempt = null,
     ) {
+        $this->claimed = $claimed;
+        $this->claimAttempt = $claimAttempt;
     }
 
     /** Queue exactly one recipient delivery from its durable transactional intent. */

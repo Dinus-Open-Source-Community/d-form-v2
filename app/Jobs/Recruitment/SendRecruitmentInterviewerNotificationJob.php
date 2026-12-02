@@ -20,10 +20,14 @@ class SendRecruitmentInterviewerNotificationJob implements ShouldQueue
     use Queueable;
     use TracksOutgoingEmail;
 
+    /** Bukan promoted: payload lama tidak memuat properti ini, dan unserialize tetap memberi default. */
+    public string $templateKey = 'interview_assignment';
+
     public function __construct(
         public string $interviewId,
-        public string $templateKey = 'interview_assignment',
+        string $templateKey = 'interview_assignment',
     ) {
+        $this->templateKey = $templateKey;
         $this->initializeEmailDelivery();
     }
 

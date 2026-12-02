@@ -42,6 +42,16 @@ trait TracksOutgoingEmail
         bool $allowQueued = false,
     ): ?EmailLog {
         $key = $deliveryKey ?? $this->deliveryKey;
+
+        // Payload dari versi sebelum delivery key ada: tanpa identitas, kirim ulang tidak aman.
+        if ($key === '') {
+            Log::warning('[TracksOutgoingEmail] Legacy payload without delivery key skipped.', [
+                'job' => static::class,
+            ]);
+
+            return null;
+        }
+
         $existing = EmailLog::query()->where('delivery_key', $key)->first();
 
         if ($existing !== null) {
