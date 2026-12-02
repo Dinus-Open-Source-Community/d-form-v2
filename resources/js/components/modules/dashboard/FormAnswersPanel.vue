@@ -4,7 +4,7 @@ import { router } from '@inertiajs/vue3';
 import { currentOrigin } from '@/adapters/browser/navigation';
 import { onDocumentEvent } from '@/adapters/browser/domEvents';
 import { matchesMediaQuery } from '@/adapters/browser/mediaQuery';
-import { readFieldMetadata, readMetaText, readMetadataBag } from '@/lib/formFieldMetadata';
+import { readFieldMetadata, readMetaBuilderType, readMetaText, readMetadataBag } from '@/lib/formFieldMetadata';
 import {
     answerPreview,
     formSubmissionReviewActionLabel,
