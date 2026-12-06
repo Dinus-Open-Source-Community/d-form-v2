@@ -20,6 +20,28 @@ async function waitForHydration(page: Page): Promise<void> {
 }
 
 test.describe('form builder palette search', () => {
+    test('adds the date range preset as one date field', async ({ page, fixtureEvent, fixtureForm }) => {
+        await page.goto(`/admin/events/${fixtureEvent.eventId}/forms/${fixtureForm.primary.formId}`, {
+            waitUntil: 'domcontentloaded',
+        });
+        await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
+        await waitForHydration(page);
+
+        const palette = page.locator('aside[aria-label="Component palette"]');
+        await palette.getByRole('button', { name: /Date & Time/ }).click();
+
+        const canvas = page.getByTestId('form-builder-canvas');
+        await palette
+            .locator('[draggable="true"]')
+            .filter({ hasText: 'Rentang Tanggal' })
+            .dragTo(canvas, { targetPosition: { x: 140, y: 120 } });
+
+        const dateRangeRow = page.locator('.fb-field-row').filter({ hasText: 'Rentang Tanggal' });
+        await expect(dateRangeRow).toBeVisible();
+        await dateRangeRow.click();
+        await expect(page.getByRole('switch', { name: 'Rentang tanggal' })).toHaveAttribute('aria-checked', 'true');
+    });
+
     test('searches fields inside an expanded category and preserves global search', async ({
         page,
         fixtureEvent,

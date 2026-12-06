@@ -21,6 +21,23 @@ describe('createFormBuilderField', () => {
         expect(field.metadata).not.toHaveProperty('maxAge');
     });
 
+    it('creates a date range with one date field and range metadata', () => {
+        const field = createFormBuilderField({
+            type: 'date',
+            label: 'Rentang Tanggal',
+            preset: 'date_range',
+        });
+
+        expect(field).toMatchObject({
+            type: 'date',
+            metadata: {
+                range: true,
+                withTime: false,
+            },
+        });
+        expect(field.metadata).not.toHaveProperty('validationPreset');
+    });
+
     it('creates a number field with the Currency format', () => {
         const field = createFormBuilderField({
             type: 'number',

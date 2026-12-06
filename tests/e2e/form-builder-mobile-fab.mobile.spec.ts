@@ -46,6 +46,31 @@ test.describe('FAB kanvas mobile', () => {
         await expect(editor.getByRole('switch', { name: 'Sertakan jam' })).toHaveAttribute('aria-checked', 'false');
     });
 
+    test('menambahkan preset Rentang Tanggal dari sheet mobile', async ({ page, fixtureEvent, fixtureForm }) => {
+        await page.goto(`/admin/events/${fixtureEvent.eventId}/forms/${fixtureForm.primary.formId}`, {
+            waitUntil: 'domcontentloaded',
+        });
+        await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
+        await waitForHydration(page);
+
+        await page.getByRole('button', { name: 'Add field' }).click();
+
+        const sheet = page.getByRole('dialog');
+        await page.getByPlaceholder('Search components...').fill('Rentang Tanggal');
+        await sheet.getByRole('button', { name: /Rentang Tanggal/ }).click();
+
+        await expect(sheet).toHaveCount(0);
+        await expect(page.locator('.fb-field-row')).toHaveCount(2);
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const editor = page.getByRole('dialog');
+        await expect(editor.getByRole('switch', { name: 'Rentang tanggal' })).toHaveAttribute('aria-checked', 'true');
+        await expect(editor.getByRole('switch', { name: 'Tanggal lahir' })).toHaveAttribute('aria-checked', 'false');
+    });
+
     test('combobox dropdown pada canvas dapat dicari dan dipilih dengan sentuhan', async ({
         page,
         fixtureEvent,

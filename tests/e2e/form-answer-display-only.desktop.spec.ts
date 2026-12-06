@@ -15,6 +15,19 @@ function seedBirthDateAnswer(formId: string): void {
     ]);
 }
 
+function seedDateRangeAnswer(formId: string): void {
+    runArtisanCommand([
+        'tinker',
+        '--execute',
+        `$formId='${formId}'; $now=now();` +
+            `$field=\\App\\Models\\FormField::where('form_id',$formId)->where('name','activity_period')->firstOrFail();` +
+            `$field->input_type='datePicker';` +
+            `$field->metadata=['builderType'=>'date','range'=>true,'rules'=>['required'=>true]];` +
+            `$field->save();` +
+            `\\Illuminate\\Support\\Facades\\DB::table('form_answers')->insert(['id'=>(string) \\Illuminate\\Support\\Str::orderedUuid(),'form_id'=>$formId,'user_id'=>null,'invited_email'=>'date-range-answer@example.test','answers'=>json_encode(['activity_period'=>['2026-12-01','2026-12-05']], JSON_THROW_ON_ERROR),'is_active'=>1,'created_at'=>$now,'updated_at'=>$now]);`,
+    ]);
+}
+
 function seedCurrencyAnswer(formId: string): void {
     runArtisanCommand([
         'tinker',
@@ -127,6 +140,56 @@ test.describe('display-only answers', () => {
             });
             await expect(answersCard.getByText('2 Januari 2000', { exact: true })).toBeVisible();
             await expect(answersCard.getByText('2000-01-02', { exact: true })).toHaveCount(0);
+        } finally {
+            cleanupOwnerFixture(identity);
+        }
+    });
+
+    test('memformat jawaban date range sebagai satu rentang yang mudah dibaca', async ({ page }, testInfo) => {
+        const identity = ownerIdentityForTest(testInfo);
+
+        try {
+            const fixture = runFixtureCommand({
+                marker: identity.marker,
+                slug: identity.slug,
+                title: `E2E date range answer ${identity.ownerKey}`,
+                forms: [
+                    {
+                        title: 'Form date range answer',
+                        fields: [
+                            {
+                                label: 'Periode kegiatan',
+                                name: 'activity_period',
+                                input_type: 'datePicker',
+                                required: true,
+                            },
+                        ],
+                        submissions: 0,
+                    },
+                ],
+                ownerEmail: readEnvironment().adminEmail,
+            });
+
+            const form = fixture.forms[0];
+            if (form === undefined) {
+                throw new Error('Fixture tidak mengembalikan form rentang tanggal.');
+            }
+
+            seedDateRangeAnswer(form.formId);
+
+            await page.goto(`/admin/events/${fixture.eventId}/forms/${form.formId}?tab=jawaban`, {
+                waitUntil: 'domcontentloaded',
+            });
+
+            const answersCard = page.getByTestId('form-answers-card');
+            await expect(answersCard.getByRole('columnheader', { name: /Periode kegiatan/ })).toBeVisible({
+                timeout: 20_000,
+            });
+            await expect(answersCard.getByText('Dec 1–5, 2026', { exact: true })).toBeVisible();
+            await expect(answersCard.getByText('2026-12-01', { exact: true })).toHaveCount(0);
+
+            await page.getByRole('button', { name: /Lihat detail jawaban/ }).click();
+            await expect(page.getByRole('dialog').getByText('Dec 1–5, 2026', { exact: true })).toBeVisible();
         } finally {
             cleanupOwnerFixture(identity);
         }

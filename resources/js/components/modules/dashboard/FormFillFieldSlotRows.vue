@@ -23,6 +23,7 @@ import {
 import { normalizeRupiahInput } from '@/lib/formCurrencyInput';
 import { formFillSlotUi } from '@/lib/formFillSlotUi';
 import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
+import { formDateRangeEndpoints, setFormDateRangeEndpoint } from '@/lib/formDateRange';
 import { DEFAULT_MULTIPLE_UPLOAD_MAX_FILES, DEFAULT_MULTIPLE_UPLOAD_MAX_TOTAL_SIZE_KB } from '@/lib/uploadValidation';
 import type { TFormFillPageContext } from '@/hooks/useFormFillPage';
 import type { IFormFieldParticipationSlot, TFormFillSlotVariant } from '@/types/form';
@@ -59,6 +60,14 @@ const descriptionHtml = computed(() =>
     props.field.description ? formatParagraphContentToHtml(props.field.description) : ''
 );
 
+const isDateRangeField = computed(
+    () =>
+        (props.ctx.builderType(props.field) === 'date' || props.field.type === 'datePicker') &&
+        readMetaBoolean(props.ctx.metadata(props.field), 'range')
+);
+const dateRangeEndpoints = computed(() => formDateRangeEndpoints(props.ctx.answerForm[props.storageKey]));
+const dateRangeError = computed(() => (isDateRangeField.value ? props.ctx.fieldError(props.storageKey) : undefined));
+
 /** Field yang jawabannya berkas: kartu unggah menggantikan dropzone lama. */
 const isFileField = computed(() =>
     ['file_upload', 'image_upload', 'fileUpload'].includes(props.ctx.builderType(props.field))
@@ -91,6 +100,7 @@ const searchableDropdownOptions = computed(() =>
 
 const isDateTimeField = computed(
     () =>
+        !isDateRangeField.value &&
         (props.ctx.builderType(props.field) === 'date' || props.field.type === 'datePicker') &&
         readMetaBoolean(props.ctx.metadata(props.field), 'withTime')
 );
@@ -209,6 +219,14 @@ function textAnswer(name: string): string {
 
 function setTextAnswer(name: string, value: string | number): void {
     props.ctx.setAnswer(name, String(value));
+}
+
+function setDateRangeEndpoint(endpoint: 'start' | 'end', value: string): void {
+    props.ctx.setAnswer(
+        props.storageKey,
+        setFormDateRangeEndpoint(props.ctx.answerForm[props.storageKey], endpoint, value)
+    );
+    props.ctx.answerForm.clearErrors(props.storageKey);
 }
 
 /**
@@ -446,7 +464,7 @@ async function pickFiles(files: File[]): Promise<void> {
     <CardHeader :class="[ui.headerBorderClass, ui.cardHeaderSpacingClass]">
         <label
             :id="`${storageKey}-label`"
-            :for="storageKey"
+            :for="isDateRangeField ? undefined : storageKey"
             class="text-foreground flex flex-col items-start gap-0.5 text-sm font-semibold tracking-[-0.005em]"
         >
             <span class="flex items-start gap-1">
@@ -561,6 +579,46 @@ async function pickFiles(files: File[]): Promise<void> {
             :model-value="textAnswer(storageKey)"
             @update:model-value="setTextAnswer(storageKey, $event)"
         />
+
+        <fieldset
+            v-if="isDateRangeField"
+            role="group"
+            :aria-labelledby="`${storageKey}-label`"
+            :aria-describedby="dateRangeError ? `${storageKey}-range-error` : undefined"
+            class="grid gap-3"
+        >
+            <legend class="sr-only">{{ field.label }}</legend>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div class="grid gap-1.5">
+                    <label :for="`${storageKey}-start`" class="text-xs font-medium">Tanggal mulai</label>
+                    <DatePicker
+                        :id="`${storageKey}-start`"
+                        :model-value="dateRangeEndpoints[0]"
+                        class="min-h-11"
+                        :aria-invalid="Boolean(dateRangeError)"
+                        @update:model-value="setDateRangeEndpoint('start', $event)"
+                    />
+                </div>
+                <div class="grid gap-1.5">
+                    <label :for="`${storageKey}-end`" class="text-xs font-medium">Tanggal selesai</label>
+                    <DatePicker
+                        :id="`${storageKey}-end`"
+                        :model-value="dateRangeEndpoints[1]"
+                        class="min-h-11"
+                        :aria-invalid="Boolean(dateRangeError)"
+                        @update:model-value="setDateRangeEndpoint('end', $event)"
+                    />
+                </div>
+            </div>
+            <p
+                v-if="dateRangeError"
+                :id="`${storageKey}-range-error`"
+                class="text-destructive text-xs font-medium"
+                role="alert"
+            >
+                {{ dateRangeError }}
+            </p>
+        </fieldset>
 
         <FormDateTimePicker
             v-else-if="isDateTimeField"

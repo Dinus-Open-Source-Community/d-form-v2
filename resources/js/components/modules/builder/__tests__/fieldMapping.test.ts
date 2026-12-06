@@ -410,6 +410,25 @@ describe('date-time field metadata', () => {
             metadata,
         });
     });
+
+    it('keeps date-range metadata and required rules through a builder save/reload', () => {
+        const metadata = { range: true, withTime: false, rules: { min_date: '2026-04-01' } };
+        const field = builderField({ type: 'date', required: true, metadata });
+        const [backendField] = toBackendFields([field]);
+
+        if (backendField === undefined) throw new Error('field backend date range tidak ditemukan');
+
+        expect(backendField).toMatchObject({
+            type: 'datePicker',
+            metadata: {
+                builderType: 'date',
+                range: true,
+                withTime: false,
+                rules: { required: true, min_date: '2026-04-01' },
+            },
+        });
+        expect(fromBackendField(backendField)).toMatchObject({ type: 'date', metadata });
+    });
 });
 
 describe('toBackendFields — heading content', () => {

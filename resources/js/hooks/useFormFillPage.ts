@@ -98,6 +98,7 @@ export function useFormFillPage(props: IFormFillPageOptions) {
         if (data.isBlocked.value) return;
 
         focusErrorCardOnNextValidationError = true;
+        if (!validation.validateDateRanges(fields)) return;
         submitter.submit();
     }
 

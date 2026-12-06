@@ -177,6 +177,8 @@ export interface IFormFieldMetadata {
     is_multiple?: boolean;
     /** Includes a time input when a date field is rendered. */
     withTime?: boolean;
+    /** Stores a date field answer as a start/end pair. */
+    range?: boolean;
     /** Enables client-side search for a static single-select dropdown. */
     searchable?: boolean;
     maxStars?: number;

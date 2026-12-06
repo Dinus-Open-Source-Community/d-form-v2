@@ -1,5 +1,6 @@
 import type { IBuilderField, IFormBuilderFieldTemplate } from '@/types/form-builder';
 import { createShortId, createUuid } from '@/lib/uuid';
+import { updateFormBuilderDateRangeMetadata } from '@/components/modules/builder/formBuilderDateRange';
 
 /**
  * New canvas fields (create + edit form) — matches the builder palette / toBackendField mapping.
@@ -36,6 +37,10 @@ export function createFormBuilderField(template: IFormBuilderFieldTemplate): IBu
 
     if (type === 'date' && template.preset === 'birth_date') {
         field.metadata = { ...field.metadata, validationPreset: 'birth_date', withTime: false };
+    }
+
+    if (type === 'date' && template.preset === 'date_range') {
+        field.metadata = updateFormBuilderDateRangeMetadata(field.metadata, true);
     }
 
     if (type === 'number' && template.format === 'currency') {

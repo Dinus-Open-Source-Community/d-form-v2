@@ -130,6 +130,11 @@ describe('formFillFields: initial answer values', () => {
                 makeFormField({ name: 'name', type: 'input' }),
                 makeFormField({ name: 'topics', type: 'checkbox' }),
                 makeFormField({ name: 'skills', type: 'select', metadata: { is_multiple: true } }),
+                makeFormField({
+                    name: 'period',
+                    type: 'datePicker',
+                    metadata: { range: true },
+                }),
                 makeFormField({ name: 'cv', type: 'fileUpload' }),
                 makeFormField({ name: 'intro', type: 'heading' }),
             ],
@@ -141,6 +146,7 @@ describe('formFillFields: initial answer values', () => {
             name: '',
             topics: [],
             skills: [],
+            period: null,
             cv: null,
         });
     });

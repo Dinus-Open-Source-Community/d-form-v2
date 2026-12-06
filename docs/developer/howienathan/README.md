@@ -1,5 +1,6 @@
 # howienathan
 
+- [howienathanChanges06-12-2026-DFORM-TBD-8.md](./howienathanChanges06-12-2026-DFORM-TBD-8.md): menambahkan rentang tanggal sebagai satu field date dengan validasi dan tampilan rentang.
 - [howienathanChanges03-12-2026-DFORM-TBD-7.md](./howienathanChanges03-12-2026-DFORM-TBD-7.md): menambahkan pencarian komponen pada setiap kategori palette form builder.
 - [howienathanChanges02-12-2026-DFORM-TBD-6.md](./howienathanChanges02-12-2026-DFORM-TBD-6.md): menjadikan dropdown statis single-select sebagai combobox di kanvas dan pengisian peserta, termasuk backfill form lama.
 - [howienathanChanges02-12-2026-DFORM-TBD-5.md](./howienathanChanges02-12-2026-DFORM-TBD-5.md): menambahkan input nominal Rupiah sebagai komponen Currency pada form builder.

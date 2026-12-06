@@ -105,6 +105,13 @@ const SOURCE: IFormBuilderPaletteCategory[] = [
                 description: 'Tanggal lahir dengan validasi usia',
                 preset: 'birth_date',
             },
+            {
+                type: 'date',
+                label: 'Rentang Tanggal',
+                icon: Calendar,
+                description: 'Pilih tanggal mulai dan selesai',
+                preset: 'date_range',
+            },
         ],
     },
     {

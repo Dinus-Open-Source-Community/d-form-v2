@@ -47,6 +47,7 @@ const hasFormDescription = computed(() => Boolean((props.description || '').trim
 const ratingSelection = ref<Record<string, number>>({});
 const dropdownSelection = ref<Record<string, string>>({});
 const dateTimeSelection = ref<Record<string, string>>({});
+const dateRangeSelection = ref<Record<string, [string, string]>>({});
 const previewTitleTarget = ref<HTMLElement | null>(null);
 
 watch(
@@ -54,6 +55,7 @@ watch(
     (open) => {
         if (!open) return;
         dateTimeSelection.value = {};
+        dateRangeSelection.value = {};
         const next: Record<string, number> = { ...ratingSelection.value };
         for (const f of fieldsSafe.value) {
             if (f.type === 'rating' && next[f.id] === undefined) {
@@ -63,6 +65,18 @@ watch(
         ratingSelection.value = next;
     }
 );
+
+function dateRangeValue(fieldId: string, endpoint: 'start' | 'end'): string {
+    const value = dateRangeSelection.value[fieldId] ?? ['', ''];
+
+    return endpoint === 'start' ? value[0] : value[1];
+}
+
+function updateDateRangeValue(fieldId: string, endpoint: 'start' | 'end', value: string): void {
+    const current = dateRangeSelection.value[fieldId] ?? ['', ''];
+    const next: [string, string] = endpoint === 'start' ? [value, current[1]] : [current[0], value];
+    dateRangeSelection.value = { ...dateRangeSelection.value, [fieldId]: next };
+}
 
 function metaString(field: IBuilderField, key: string): string {
     const v = field.metadata?.[key];
@@ -459,6 +473,40 @@ function ratingStars(field: IBuilderField): number[] {
                                         <span>{{ optionLabel(opt) }}</span>
                                     </label>
                                 </div>
+
+                                <fieldset
+                                    v-else-if="field.type === 'date' && readMetaBoolean(field.metadata ?? {}, 'range')"
+                                    role="group"
+                                    class="grid gap-3"
+                                >
+                                    <legend class="text-sm font-medium">{{ field.label }}</legend>
+                                    <div class="grid gap-3 sm:grid-cols-2">
+                                        <div class="grid gap-1.5">
+                                            <label :for="`preview-field-${field.id}-start`" class="text-xs font-medium">
+                                                Tanggal mulai
+                                            </label>
+                                            <DatePicker
+                                                :id="`preview-field-${field.id}-start`"
+                                                :model-value="dateRangeValue(field.id, 'start')"
+                                                :placeholder="field.placeholder?.trim() || 'Pilih tanggal mulai'"
+                                                class="text-sm disabled:opacity-100"
+                                                @update:model-value="updateDateRangeValue(field.id, 'start', $event)"
+                                            />
+                                        </div>
+                                        <div class="grid gap-1.5">
+                                            <label :for="`preview-field-${field.id}-end`" class="text-xs font-medium">
+                                                Tanggal selesai
+                                            </label>
+                                            <DatePicker
+                                                :id="`preview-field-${field.id}-end`"
+                                                :model-value="dateRangeValue(field.id, 'end')"
+                                                :placeholder="field.placeholder?.trim() || 'Pilih tanggal selesai'"
+                                                class="text-sm disabled:opacity-100"
+                                                @update:model-value="updateDateRangeValue(field.id, 'end', $event)"
+                                            />
+                                        </div>
+                                    </div>
+                                </fieldset>
 
                                 <FormDateTimePicker
                                     v-else-if="

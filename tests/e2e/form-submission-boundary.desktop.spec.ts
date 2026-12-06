@@ -45,6 +45,10 @@ interface ISearchableDropdownAnswerSnapshot {
     value: string | null;
 }
 
+interface IDateRangeAnswerSnapshot {
+    value: string[] | null;
+}
+
 interface ISubmitResult {
     status: number;
     locationPath: string;
@@ -166,6 +170,21 @@ function addBirthDateField(formId: string): void {
     ]);
 }
 
+function addDateRangeField(formId: string): void {
+    runArtisanCommand([
+        'tinker',
+        '--execute',
+        `$form=App\\Models\\Form::findOrFail(${phpString(formId)});` +
+            `$form->formFields()->create([` +
+            `'label'=>'Periode kegiatan',` +
+            `'name'=>'activity_period',` +
+            `'input_type'=>'datePicker',` +
+            `'metadata'=>['builderType'=>'date','range'=>true,'rules'=>['required'=>true]],` +
+            `'order'=>2` +
+            `]);`,
+    ]);
+}
+
 function addCurrencyField(formId: string): void {
     runArtisanCommand([
         'tinker',
@@ -247,6 +266,14 @@ function readSearchableDropdownAnswer(formId: string): ISearchableDropdownAnswer
         `echo json_encode(['value'=>$answer===null?null:($answer->answers['country'] ?? null)]);`;
 
     return JSON.parse(runArtisanCommand(['tinker', '--execute', command])) as ISearchableDropdownAnswerSnapshot;
+}
+
+function readDateRangeAnswer(formId: string): IDateRangeAnswerSnapshot {
+    const command =
+        `$answer=App\\Models\\FormAnswer::where('form_id',${phpString(formId)})->first();` +
+        `echo json_encode(['value'=>$answer===null?null:($answer->answers['activity_period'] ?? null)]);`;
+
+    return JSON.parse(runArtisanCommand(['tinker', '--execute', command])) as IDateRangeAnswerSnapshot;
 }
 
 function answerCount(formId: string): number {
@@ -600,6 +627,34 @@ test.describe('AUDIT-P1-004 form submission request boundary', () => {
 
             await expect(birthDateError).toContainText(/umur minimal/i);
             expect(answerCount(fixture.formId)).toBe(0);
+        } finally {
+            cleanupFixture(fixture);
+        }
+    });
+
+    test('date range uses one answer key with both required endpoints', async ({ page }) => {
+        const fixture = createFixture('single');
+        addDateRangeField(fixture.formId);
+
+        try {
+            await page.goto(fixture.fillPath);
+            await page.locator('#full_name').fill('Jane Doe');
+            await page.locator('#email_contact').fill('jane.doe@example.test');
+
+            for (const endpoint of ['start', 'end']) {
+                await page.locator(`#activity_period-${endpoint}`).click();
+                await page.locator('[data-slot="popover-content"]:visible [data-today]').click();
+            }
+
+            await submitForm(page);
+            await expect(page).toHaveURL(/\/admin\/events\//);
+
+            const dateRangeAnswer = readDateRangeAnswer(fixture.formId);
+            expect(dateRangeAnswer.value).toHaveLength(2);
+            expect(dateRangeAnswer.value?.[0]).toBe(dateRangeAnswer.value?.[1]);
+            expect(readAnswers(fixture.formId).answerKeys).toContain('activity_period');
+            expect(readAnswers(fixture.formId).answerKeys).not.toContain('activity_period_start');
+            expect(readAnswers(fixture.formId).answerKeys).not.toContain('activity_period_end');
         } finally {
             cleanupFixture(fixture);
         }

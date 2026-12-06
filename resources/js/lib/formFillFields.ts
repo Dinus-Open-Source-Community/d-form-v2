@@ -104,6 +104,11 @@ export function createFormFillInitialValues(args: {
             (field.type === 'select' && readMetaBoolean(readFieldMetadata(field), 'is_multiple'))
         ) {
             values[key] = [];
+        } else if (
+            (formFillBuilderType(field) === 'date' || field.type === 'datePicker') &&
+            readMetaBoolean(readFieldMetadata(field), 'range')
+        ) {
+            values[key] = null;
         } else if (field.type === 'fileUpload') {
             values[key] = null;
         } else {

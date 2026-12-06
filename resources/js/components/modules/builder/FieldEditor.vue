@@ -5,6 +5,7 @@ import type { TFormPurpose } from '@/types/form';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
 import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
 import { updateBirthDatePresetMetadata } from '@/components/modules/builder/formBuilderDatePreset';
+import { updateFormBuilderDateRangeMetadata } from '@/components/modules/builder/formBuilderDateRange';
 import {
     convertFormDateBound,
     formDateTimeInputValue,
@@ -73,6 +74,7 @@ const isLockedSystemField = computed(
 );
 const withTime = computed(() => readMetaBoolean(props.field.metadata ?? {}, 'withTime'));
 const isBirthDatePreset = computed(() => props.field.metadata?.validationPreset === 'birth_date');
+const isDateRange = computed(() => readMetaBoolean(props.field.metadata ?? {}, 'range'));
 
 type TDateTimeRuleKey = 'min_date' | 'max_date';
 type TDateAgeKey = 'minAge' | 'maxAge';
@@ -254,6 +256,11 @@ function setDateTimeMode(enabled: boolean): void {
 
 function setBirthDatePreset(enabled: boolean): void {
     const metadata = updateBirthDatePresetMetadata(props.field.metadata ?? {}, enabled);
+    emit('update:field', { ...props.field, metadata });
+}
+
+function setDateRangeMode(enabled: boolean): void {
+    const metadata = updateFormBuilderDateRangeMetadata(props.field.metadata ?? {}, enabled);
     emit('update:field', { ...props.field, metadata });
 }
 
@@ -1026,7 +1033,23 @@ function readUploadLimit(value: unknown): number | string | undefined {
                 <Switch
                     id="field-editor-birth-date-preset"
                     :model-value="isBirthDatePreset"
+                    :disabled="isDateRange"
                     @update:model-value="(value) => setBirthDatePreset(Boolean(value))"
+                />
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+                <div>
+                    <Label for="field-editor-date-range" class="text-sm font-medium">Rentang tanggal</Label>
+                    <p class="text-muted-foreground text-xs">
+                        Pengisi memilih tanggal mulai dan selesai dalam satu field.
+                    </p>
+                </div>
+                <Switch
+                    id="field-editor-date-range"
+                    :model-value="isDateRange"
+                    :disabled="withTime || isBirthDatePreset"
+                    @update:model-value="(value) => setDateRangeMode(Boolean(value))"
                 />
             </div>
 
@@ -1068,8 +1091,8 @@ function readUploadLimit(value: unknown): number | string | undefined {
                     <Label for="field-editor-with-time" class="text-sm font-medium">Sertakan jam</Label>
                     <p class="text-muted-foreground text-xs">
                         {{
-                            isBirthDatePreset
-                                ? 'Tidak dapat digunakan bersama preset tanggal lahir.'
+                            isBirthDatePreset || isDateRange
+                                ? 'Tidak dapat digunakan bersama preset tanggal lahir atau rentang tanggal.'
                                 : 'Tanggal dan jam disimpan sebagai waktu WIB.'
                         }}
                     </p>
@@ -1077,7 +1100,7 @@ function readUploadLimit(value: unknown): number | string | undefined {
                 <Switch
                     id="field-editor-with-time"
                     :model-value="withTime"
-                    :disabled="isBirthDatePreset"
+                    :disabled="isBirthDatePreset || isDateRange"
                     @update:model-value="(value) => setDateTimeMode(Boolean(value))"
                 />
             </div>

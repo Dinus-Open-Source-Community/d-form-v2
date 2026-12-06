@@ -7,7 +7,7 @@ export interface IFieldOptionEntry {
     imageUrl?: string;
 }
 
-export type TFormBuilderPalettePreset = 'birth_date';
+export type TFormBuilderPalettePreset = 'birth_date' | 'date_range';
 export type TFormBuilderPaletteFormat = 'currency';
 
 export interface IFormBuilderFieldTemplate {

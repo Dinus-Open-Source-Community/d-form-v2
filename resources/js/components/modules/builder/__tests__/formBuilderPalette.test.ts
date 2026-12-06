@@ -26,6 +26,14 @@ describe('form builder palette', () => {
         ).toBe(true);
     });
 
+    it('offers a date range as a date preset without registering another builder type', () => {
+        expect(
+            ALL_FORM_BUILDER_FIELD_TEMPLATES.some(
+                (field) => field.type === 'date' && field.label === 'Rentang Tanggal' && field.preset === 'date_range'
+            )
+        ).toBe(true);
+    });
+
     it('offers Currency as a number input in the Content category', () => {
         expect(
             ALL_FORM_BUILDER_FIELD_TEMPLATES.some(

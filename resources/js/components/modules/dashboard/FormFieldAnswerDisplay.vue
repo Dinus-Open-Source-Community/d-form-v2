@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import FileTypeTile from '@/components/core/FileTypeTile.vue';
 import { getFormFieldOptionRows, formFieldApiType, formFieldBuilderType } from '@/lib/formFieldOptions';
 import { readFieldMetadata, readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
+import { formDateRangeEndpoints, isFormDateRangeAnswer } from '@/lib/formDateRange';
 import { formatDateTime } from '@/lib/dateTime';
 import { formatRupiahPrice } from '@/lib/formatRupiahPrice';
 import { cn } from '@/lib/utils';
@@ -176,6 +177,24 @@ watch(answerFileValues, () => {
 const publicFileUrl = computed((): string | null => fileItems.value[0]?.url ?? null);
 const firstFileUrl = computed((): string => publicFileUrl.value ?? '');
 const storedFileLabel = computed(() => fileItems.value[0]?.fileName ?? 'berkas');
+const dateRangeAnswer = computed((): string | null => {
+    if (!props.field) return null;
+
+    const metadata = readFieldMetadata(props.field);
+    if (
+        (formFieldApiType(props.field) !== 'datePicker' && formFieldBuilderType(props.field) !== 'date') ||
+        !readMetaBoolean(metadata, 'range')
+    ) {
+        return null;
+    }
+
+    if (!isFormDateRangeAnswer(props.value)) return '—';
+
+    const [start, end] = formDateRangeEndpoints(props.value);
+    if (start === '' || end === '') return '—';
+
+    return formatDateTime({ value: start, end, variant: 'date-range' }) || '—';
+});
 const dateTimeAnswer = computed((): string | null => {
     if (!props.field) return null;
     if (formFieldApiType(props.field) !== 'datePicker' && formFieldBuilderType(props.field) !== 'date') return null;
@@ -625,6 +644,13 @@ const attachmentKindLabel = computed((): string => {
                 <span class="text-foreground text-sm leading-snug font-medium">{{ row.label }}</span>
             </li>
         </ul>
+
+        <p
+            v-else-if="dateRangeAnswer !== null"
+            class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
+        >
+            {{ dateRangeAnswer }}
+        </p>
 
         <p
             v-else-if="dateTimeAnswer !== null"
