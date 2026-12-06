@@ -2,7 +2,8 @@
 
 ## Referensi dan rencana commit
 
-- Work item: DFORM-TBD-7. Referensi Plane belum diberikan.
+- Work item: DFORM-36.resources/js/components/ui/searchable-select/SearchableSelect.vue
+.
 - Rencana commit: `feat: add category-scoped palette search`
 - Tanggal: 03-12-2026
 - Developer: howienathan

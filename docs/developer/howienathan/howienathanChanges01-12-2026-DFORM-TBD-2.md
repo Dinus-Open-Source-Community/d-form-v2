@@ -2,7 +2,7 @@
 
 ## Referensi dan rencana commit
 
-- Work item: DFORM-TBD-2. Nomor Plane belum tersedia.
+- Work item: DFORM-TBD-2.
 - Rencana commit: `refactor: align frontend field type registry`
 - Tanggal: 01-12-2026
 - Developer: howienathan

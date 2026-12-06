@@ -2,7 +2,8 @@
 
 ## Referensi dan rencana commit
 
-- Work item: DFORM-TBD-6. Referensi Plane belum diberikan.
+- Work item: DFORM-36. resources/js/components/ui/searchable-select/SearchableSelect.vue
+.
 - Rencana commit: `feat: make static dropdowns searchable in the builder`
 - Tanggal: 02-12-2026
 - Developer: howienathan

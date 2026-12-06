@@ -2,7 +2,7 @@
 
 ## Referensi dan rencana commit
 
-- Work item: DFORM-TBD-8. Referensi Plane belum diberikan.
+- Work item: DFORM-38. Date Range.
 - Rencana commit: `feat: add single-field date ranges`
 - Tanggal: 06-12-2026
 - Developer: howienathan

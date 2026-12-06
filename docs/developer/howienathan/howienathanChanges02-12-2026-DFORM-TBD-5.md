@@ -2,7 +2,8 @@
 
 ## Referensi dan rencana commit
 
-- Work item: DFORM-TBD-5. Referensi Plane belum diberikan.
+- Work item: DFORM-35. * resources/js/lib/formatRupiahPrice.ts
+* app/Services/Form/FormPriceService.php.
 - Rencana commit: `feat: add currency amount field to form builder`
 - Tanggal: 02-12-2026
 - Developer: howienathan
