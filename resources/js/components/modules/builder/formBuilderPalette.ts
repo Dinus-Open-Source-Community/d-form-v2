@@ -11,17 +11,15 @@ import {
     ImagePlus,
     Upload,
     Calendar,
-    Clock,
     Star,
     Heading as HeadingIcon,
     Banknote,
     TextCursorInput,
     Minus,
 } from 'lucide-vue-next';
+import type { IFormBuilderFieldTemplate } from '@/types/form-builder';
 
-export interface IFormBuilderPaletteField {
-    type: TFormBuilderType;
-    label: string;
+export interface IFormBuilderPaletteField extends IFormBuilderFieldTemplate {
     icon: Component;
     description: string;
 }
@@ -32,6 +30,35 @@ export interface IFormBuilderPaletteCategory {
     isOpen: boolean;
     fields: IFormBuilderPaletteField[];
 }
+
+/** Filter palette fields by their visible label, description, or registered type. */
+export function filterFormBuilderPaletteFields(
+    fields: IFormBuilderPaletteField[],
+    query: string
+): IFormBuilderPaletteField[] {
+    const normalizedQuery = query.trim().toLowerCase();
+    if (normalizedQuery === '') return fields;
+
+    return fields.filter(
+        (field) =>
+            field.label.toLowerCase().includes(normalizedQuery) ||
+            field.description.toLowerCase().includes(normalizedQuery) ||
+            field.type.toLowerCase().includes(normalizedQuery)
+    );
+}
+
+/** Registered types retained for legacy or system flows, not offered as new palette fields. */
+export const FORM_BUILDER_PALETTE_EXCLUDED_TYPES: readonly TFormBuilderType[] = [
+    'nik',
+    'nim',
+    'postal_code',
+    'time',
+    'banner',
+    'confirmation',
+    'url',
+    'address',
+    'yes_no',
+];
 
 const SOURCE: IFormBuilderPaletteCategory[] = [
     {
@@ -70,8 +97,21 @@ const SOURCE: IFormBuilderPaletteCategory[] = [
         icon: Calendar,
         isOpen: false,
         fields: [
-            { type: 'date', label: 'Date', icon: Calendar, description: 'Date picker' },
-            { type: 'time', label: 'Time', icon: Clock, description: 'Time picker' },
+            { type: 'date', label: 'Date & Time', icon: Calendar, description: 'Choose a date and time' },
+            {
+                type: 'date',
+                label: 'Tanggal Lahir',
+                icon: Calendar,
+                description: 'Tanggal lahir dengan validasi usia',
+                preset: 'birth_date',
+            },
+            {
+                type: 'date',
+                label: 'Rentang Tanggal',
+                icon: Calendar,
+                description: 'Pilih tanggal mulai dan selesai',
+                preset: 'date_range',
+            },
         ],
     },
     {
@@ -81,6 +121,13 @@ const SOURCE: IFormBuilderPaletteCategory[] = [
         fields: [
             { type: 'heading', label: 'Heading', icon: HeadingIcon, description: 'Section title' },
             { type: 'price', label: 'Price', icon: Banknote, description: 'Display-only price block' },
+            {
+                type: 'number',
+                label: 'Currency',
+                icon: Banknote,
+                description: 'Input nominal Rupiah',
+                format: 'currency',
+            },
             { type: 'image', label: 'Image', icon: ImagePlus, description: 'Display-only image block' },
             { type: 'paragraph', label: 'Paragraph', icon: TextCursorInput, description: 'Descriptive text block' },
             { type: 'divider', label: 'Divider', icon: Minus, description: 'Visual separator line' },

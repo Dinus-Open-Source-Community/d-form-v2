@@ -93,4 +93,36 @@ describe('useFormFillValidation', () => {
         expect(validation.cardErrorsForFields([field])).toEqual([]);
         expect(validation.fieldError('note')).toBeUndefined();
     });
+
+    it('requires both endpoints for a required date range', () => {
+        const field = makeFormField({
+            name: 'period',
+            type: 'datePicker',
+            metadata: { range: true, rules: { required: true } },
+        });
+        const { answerForm, validation } = createValidation([field], { period: ['2026-04-01', ''] });
+
+        expect(validation.validateSection([field])).toBe(false);
+        expect(answerForm.errors.period).toBe('Pilih tanggal mulai dan selesai.');
+    });
+
+    it('rejects a partial optional date range and a reversed range on the client', () => {
+        const field = makeFormField({ name: 'period', type: 'datePicker', metadata: { range: true } });
+        const partial = createValidation([field], { period: ['', '2026-04-30'] });
+        const reversed = createValidation([field], { period: ['2026-04-30', '2026-04-01'] });
+
+        expect(partial.validation.validateSection([field])).toBe(false);
+        expect(partial.answerForm.errors.period).toBe('Pilih tanggal mulai dan selesai.');
+        expect(reversed.validation.validateSection([field])).toBe(false);
+        expect(reversed.answerForm.errors.period).toBe('Tanggal selesai tidak boleh sebelum tanggal mulai.');
+    });
+
+    it('accepts a complete ordered date range and an unanswered optional range', () => {
+        const field = makeFormField({ name: 'period', type: 'datePicker', metadata: { range: true } });
+        const ordered = createValidation([field], { period: ['2026-04-01', '2026-04-30'] });
+        const optional = createValidation([field], { period: null });
+
+        expect(ordered.validation.validateSection([field])).toBe(true);
+        expect(optional.validation.validateSection([field])).toBe(true);
+    });
 });

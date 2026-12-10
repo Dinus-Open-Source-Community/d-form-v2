@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { isFieldDeletionBlocked, optionLabel, optionImageUrl } from '@/components/modules/builder/fieldMapping';
 import { FIELD_TONE_CHIP_CLASS, resolveFieldTypeMeta } from '@/components/modules/builder/fieldTypePresentation';
 import FormParagraphContent from '@/components/core/FormParagraphContent.vue';
 import FormPriceBlock from '@/components/core/FormPriceBlock.vue';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { formFieldPrice } from '@/lib/formPrice';
+import { readMetaBoolean } from '@/lib/formFieldMetadata';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
 import {
     FIELD_INPUT_PATTERNS,
@@ -36,6 +38,7 @@ const emit = defineEmits<{
 }>();
 
 const config = computed(() => resolveFieldTypeMeta(props.field.type));
+const isDateTimeField = computed(() => readMetaBoolean(props.field.metadata ?? {}, 'withTime'));
 
 /** Field sistem terkunci tidak boleh digandakan atau dihapus dari kanvas. */
 const isLockedField = computed((): boolean => props.field.metadata?.locked === true);
@@ -121,6 +124,10 @@ const isDuCatalogField = computed(
     (): boolean => props.field.metadata?.options_source === 'du_catalog' || props.field.name === 'du_course_uid'
 );
 
+const isSearchableCanvasDropdown = computed(
+    (): boolean => !isDuCatalogField.value && props.field.metadata?.is_multiple !== true
+);
+
 const choiceOptions = computed((): IFieldOptionEntry[] => {
     const raw = props.field.options;
     if (Array.isArray(raw) && raw.length > 0) return raw as IFieldOptionEntry[];
@@ -131,6 +138,15 @@ const choiceOptions = computed((): IFieldOptionEntry[] => {
         label,
     }));
 });
+
+const canvasDropdownSelection = ref<string>('');
+
+const canvasDropdownOptions = computed<SearchableSelectOption[]>(() =>
+    choiceOptions.value.flatMap((option) => {
+        const value = String(option.id ?? '').trim();
+        return value ? [{ value, label: optionLabel(option) }] : [];
+    })
+);
 
 function choiceImageSrc(entry: IFieldOptionEntry): string | undefined {
     const u = optionImageUrl(entry);
@@ -261,11 +277,28 @@ function builderImageAlt(f: IBuilderField): string {
                     </div>
 
                     <div v-else-if="field.type === 'dropdown'" class="space-y-2">
-                        <div class="bg-muted/50 flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5">
+                        <div
+                            v-if="!isSearchableCanvasDropdown"
+                            class="bg-muted/50 flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5"
+                        >
                             <span class="text-muted-foreground text-sm">{{
                                 String(field.placeholder ?? '').trim() || 'Pilih salah satu…'
                             }}</span>
                             <ChevronDown class="text-muted-foreground/70 size-4 shrink-0" aria-hidden="true" />
+                        </div>
+                        <div v-else class="pointer-events-auto relative z-20">
+                            <SearchableSelect
+                                :id="`canvas-field-${field.id}`"
+                                :model-value="canvasDropdownSelection"
+                                :options="canvasDropdownOptions"
+                                :placeholder="String(field.placeholder ?? '').trim() || 'Pilih salah satu…'"
+                                search-placeholder="Cari opsi"
+                                empty-text="Tidak ada opsi yang cocok."
+                                :aria-label="field.label || config.label"
+                                :show-initials="false"
+                                class="bg-muted/50 w-full text-sm"
+                                @update:model-value="canvasDropdownSelection = $event"
+                            />
                         </div>
                         <p
                             v-if="isDuCatalogField && choiceOptions.length === 0"
@@ -365,7 +398,8 @@ function builderImageAlt(f: IBuilderField): string {
 
                     <div v-else-if="field.type === 'date'" class="bg-muted/50 rounded-lg px-3.5 py-2.5">
                         <span class="text-muted-foreground text-sm">{{
-                            String(field.placeholder ?? '').trim() || 'Pilih tanggal'
+                            String(field.placeholder ?? '').trim() ||
+                            (isDateTimeField ? 'Pilih tanggal dan jam' : 'Pilih tanggal')
                         }}</span>
                     </div>
 

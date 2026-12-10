@@ -4,6 +4,7 @@ import {
     readFieldMetadata,
     readFieldRules,
     readMetaBoolean,
+    readMetaBuilderType,
     readMetaNumber,
     readMetaText,
     readMetadataBag,
@@ -117,5 +118,13 @@ describe('readMetaText / readMetaNumber', () => {
         expect(readMetaText(bag, 'caption', 'Default')).toBe('Default');
         expect(readMetaNumber(bag, 'maxStars', 5)).toBe(4);
         expect(readMetaNumber(bag, 'maxLength', 5)).toBe(5);
+    });
+});
+
+describe('readMetaBuilderType', () => {
+    it('returns registered builder types and ignores malformed or unregistered values', () => {
+        expect(readMetaBuilderType(readMetadataBag({ builderType: 'date' }))).toBe('date');
+        expect(readMetaBuilderType(readMetadataBag({ builderType: 'not_a_builder_type' }))).toBeUndefined();
+        expect(readMetaBuilderType(readMetadataBag({ builderType: 42 }))).toBeUndefined();
     });
 });

@@ -96,7 +96,7 @@ class FieldInputPatternValidationTest extends TestCase
         ]);
     }
 
-    private function currencyField(Form $form, bool $required = true): FormField
+    private function currencyField(Form $form, bool $required = true, ?int $max = null): FormField
     {
         return FormField::factory()->create([
             'form_id' => $form->id,
@@ -106,7 +106,11 @@ class FieldInputPatternValidationTest extends TestCase
             'order' => 1,
             'metadata' => [
                 'type' => 'number',
-                'rules' => ['required' => $required, 'format' => 'currency'],
+                'rules' => [
+                    'required' => $required,
+                    'format' => 'currency',
+                    ...($max === null ? [] : ['max' => $max]),
+                ],
             ],
         ]);
     }
@@ -179,6 +183,40 @@ class FieldInputPatternValidationTest extends TestCase
 
         $answer = FormAnswer::query()->where('form_id', $form->id)->firstOrFail();
         $this->assertSame(1_250_000, $answer->answers['currency']);
+    }
+
+    public function test_currency_submission_accepts_the_field_maximum(): void
+    {
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+        $this->currencyField($form, max: 1_000);
+
+        $response = $this->actingAs($this->member())->post(
+            route('dashboard.forms.submission', ['event' => $event, 'form' => $form], false),
+            ['currency' => '1000'],
+        );
+
+        $response
+            ->assertRedirect(route('dashboard.events.forms.submitted', ['event' => $event, 'form' => $form], false))
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_currency_submission_rejects_an_amount_above_the_field_maximum(): void
+    {
+        $event = $this->openEvent();
+        $form = $this->openForm($event);
+        $this->currencyField($form, max: 1_000);
+
+        $response = $this->actingAs($this->member())->post(
+            route('dashboard.forms.submission', ['event' => $event, 'form' => $form], false),
+            ['currency' => '1001'],
+        );
+
+        $response
+            ->assertRedirect(route('dashboard.events.forms.fill', ['event' => $event, 'form' => $form], false))
+            ->assertSessionHasErrors('currency');
+
+        $this->assertSame(0, FormAnswer::query()->where('form_id', $form->id)->count());
     }
 
     public function test_optional_currency_submission_stores_null_when_empty(): void

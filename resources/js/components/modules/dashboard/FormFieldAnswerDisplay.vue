@@ -7,7 +7,10 @@ import { extractFormAnswerFileUrl } from '@/lib/formAnswerFileUrl';
 import { Button } from '@/components/ui/button';
 import FileTypeTile from '@/components/core/FileTypeTile.vue';
 import { getFormFieldOptionRows, formFieldApiType, formFieldBuilderType } from '@/lib/formFieldOptions';
-import { readFieldMetadata } from '@/lib/formFieldMetadata';
+import { readFieldMetadata, readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
+import { formDateRangeEndpoints, isFormDateRangeAnswer } from '@/lib/formDateRange';
+import { formatDateTime } from '@/lib/dateTime';
+import { formatRupiahPrice } from '@/lib/formatRupiahPrice';
 import { cn } from '@/lib/utils';
 import { Download, ExternalLink, Image as ImageIcon, X } from 'lucide-vue-next';
 
@@ -174,6 +177,53 @@ watch(answerFileValues, () => {
 const publicFileUrl = computed((): string | null => fileItems.value[0]?.url ?? null);
 const firstFileUrl = computed((): string => publicFileUrl.value ?? '');
 const storedFileLabel = computed(() => fileItems.value[0]?.fileName ?? 'berkas');
+const dateRangeAnswer = computed((): string | null => {
+    if (!props.field) return null;
+
+    const metadata = readFieldMetadata(props.field);
+    if (
+        (formFieldApiType(props.field) !== 'datePicker' && formFieldBuilderType(props.field) !== 'date') ||
+        !readMetaBoolean(metadata, 'range')
+    ) {
+        return null;
+    }
+
+    if (!isFormDateRangeAnswer(props.value)) return '—';
+
+    const [start, end] = formDateRangeEndpoints(props.value);
+    if (start === '' || end === '') return '—';
+
+    return formatDateTime({ value: start, end, variant: 'date-range' }) || '—';
+});
+const dateTimeAnswer = computed((): string | null => {
+    if (!props.field) return null;
+    if (formFieldApiType(props.field) !== 'datePicker' && formFieldBuilderType(props.field) !== 'date') return null;
+    if (!readMetaBoolean(readFieldMetadata(props.field), 'withTime')) return null;
+    if (typeof props.value !== 'string' || props.value.trim() === '') return '—';
+
+    return formatDateTime({ value: props.value, variant: 'date-time' }) || '—';
+});
+const birthDateAnswer = computed((): string | null => {
+    if (!props.field) return null;
+    if (formFieldApiType(props.field) !== 'datePicker' && formFieldBuilderType(props.field) !== 'date') return null;
+    if (readFieldMetadata(props.field).validationPreset !== 'birth_date') return null;
+    if (typeof props.value !== 'string' || props.value.trim() === '') return '—';
+
+    return formatDateTime({ value: props.value, variant: 'date-long' }) || '—';
+});
+const currencyAnswer = computed((): string | null => {
+    if (!props.field || formFieldApiType(props.field) !== 'input' || formFieldBuilderType(props.field) !== 'number') {
+        return null;
+    }
+    if (readRuleSet(readFieldMetadata(props.field)).format !== 'currency') return null;
+    if (props.value === null || props.value === '') return '—';
+    if (typeof props.value === 'number') {
+        return Number.isSafeInteger(props.value) && props.value >= 0 ? formatRupiahPrice(props.value) : plainText();
+    }
+    if (typeof props.value === 'string') return formatRupiahPrice(props.value);
+
+    return plainText();
+});
 
 const treatsAsFile = computed((): boolean => {
     if (!props.field) {
@@ -255,6 +305,14 @@ const isSelectSingle = computed((): boolean => {
     return props.field.type === 'select' && !isMultipleChoice.value;
 });
 
+const isSearchableDropdown = computed((): boolean => {
+    if (!props.field) {
+        return false;
+    }
+
+    return isSelectSingle.value && readMetaBoolean(readFieldMetadata(props.field), 'searchable');
+});
+
 const matchedOptionRows = computed(() => {
     if (!props.field) {
         return [];
@@ -266,7 +324,9 @@ const matchedOptionRows = computed(() => {
         return rows.filter((r) => set.has(r.label));
     }
     if (typeof v === 'string' && v !== '') {
-        return rows.filter((r) => r.label === v);
+        return rows.filter((row) =>
+            isSearchableDropdown.value ? row.optionId === v || row.label === v : row.label === v
+        );
     }
     return [];
 });
@@ -584,6 +644,34 @@ const attachmentKindLabel = computed((): string => {
                 <span class="text-foreground text-sm leading-snug font-medium">{{ row.label }}</span>
             </li>
         </ul>
+
+        <p
+            v-else-if="dateRangeAnswer !== null"
+            class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
+        >
+            {{ dateRangeAnswer }}
+        </p>
+
+        <p
+            v-else-if="dateTimeAnswer !== null"
+            class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
+        >
+            {{ dateTimeAnswer }}
+        </p>
+
+        <p
+            v-else-if="birthDateAnswer !== null"
+            class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
+        >
+            {{ birthDateAnswer }}
+        </p>
+
+        <p
+            v-else-if="currencyAnswer !== null"
+            class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap"
+        >
+            {{ currencyAnswer }}
+        </p>
 
         <p v-else class="text-foreground text-[0.875rem] leading-[1.6] whitespace-pre-wrap">
             {{ plainText() }}

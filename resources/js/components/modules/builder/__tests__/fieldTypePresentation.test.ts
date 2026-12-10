@@ -5,10 +5,11 @@ import {
     resolveFieldTypeMeta,
     type TFieldTone,
 } from '@/components/modules/builder/fieldTypePresentation';
+import contract from '../../../../../../tests/fixtures/form-field-contract.json';
 
 describe('fieldTypePresentation', () => {
     it('covers every builder field type exactly once', () => {
-        expect(Object.keys(FIELD_TYPE_META)).toHaveLength(21);
+        expect(Object.keys(FIELD_TYPE_META).sort()).toEqual(Object.keys(contract.builderTypes).sort());
     });
 
     it('resolves a known type with its canonical label and tone', () => {

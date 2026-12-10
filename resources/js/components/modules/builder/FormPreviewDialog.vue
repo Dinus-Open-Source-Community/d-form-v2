@@ -9,13 +9,15 @@ import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
 import { DatePicker } from '@/components/ui/date-picker';
+import FormDateTimePicker from '@/components/core/FormDateTimePicker.vue';
 import { Textarea } from '@/components/ui/textarea';
 import FormParagraphContent from '@/components/core/FormParagraphContent.vue';
 import FormPriceBlock from '@/components/core/FormPriceBlock.vue';
 import { formFieldPrice } from '@/lib/formPrice';
 import { Checkbox } from '@/components/ui/checkbox';
-import { SimpleSelect, type SimpleSelectOption } from '@/components/ui/simple-select';
+import { SimpleSelect } from '@/components/ui/simple-select';
 import type { TFormFieldRules } from '@/types/form';
 import type { IBuilderField } from '@/types/form-builder';
 
@@ -44,12 +46,16 @@ const hasFormDescription = computed(() => Boolean((props.description || '').trim
 // Local non-persisted state so stars / radii feel interactive (preview only)
 const ratingSelection = ref<Record<string, number>>({});
 const dropdownSelection = ref<Record<string, string>>({});
+const dateTimeSelection = ref<Record<string, string>>({});
+const dateRangeSelection = ref<Record<string, [string, string]>>({});
 const previewTitleTarget = ref<HTMLElement | null>(null);
 
 watch(
     () => props.open,
     (open) => {
         if (!open) return;
+        dateTimeSelection.value = {};
+        dateRangeSelection.value = {};
         const next: Record<string, number> = { ...ratingSelection.value };
         for (const f of fieldsSafe.value) {
             if (f.type === 'rating' && next[f.id] === undefined) {
@@ -59,6 +65,18 @@ watch(
         ratingSelection.value = next;
     }
 );
+
+function dateRangeValue(fieldId: string, endpoint: 'start' | 'end'): string {
+    const value = dateRangeSelection.value[fieldId] ?? ['', ''];
+
+    return endpoint === 'start' ? value[0] : value[1];
+}
+
+function updateDateRangeValue(fieldId: string, endpoint: 'start' | 'end', value: string): void {
+    const current = dateRangeSelection.value[fieldId] ?? ['', ''];
+    const next: [string, string] = endpoint === 'start' ? [value, current[1]] : [current[0], value];
+    dateRangeSelection.value = { ...dateRangeSelection.value, [fieldId]: next };
+}
 
 function metaString(field: IBuilderField, key: string): string {
     const v = field.metadata?.[key];
@@ -95,6 +113,12 @@ function fieldRuleNumber(field: IBuilderField, key: 'min' | 'max'): number | und
     const value = fieldRules(field)[key];
 
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function fieldDateTimeBound(field: IBuilderField, key: 'min_date' | 'max_date'): string | undefined {
+    const value = fieldRules(field)[key];
+
+    return typeof value === 'string' ? value : undefined;
 }
 
 function fieldInputType(field: IBuilderField): string {
@@ -154,11 +178,21 @@ function optionEntries(field: IBuilderField): IFieldOptionEntry[] {
     return field.options ?? [];
 }
 
-function dropdownOptions(field: IBuilderField): SimpleSelectOption[] {
+function dropdownOptions(field: IBuilderField): SearchableSelectOption[] {
     return optionEntries(field).map((opt, oi) => ({
         value: String(opt.id || `option-${oi}`),
         label: optionLabel(opt),
     }));
+}
+
+function isSearchableDropdown(field: IBuilderField): boolean {
+    const optionSource = field.metadata.options_source;
+
+    return (
+        field.type === 'dropdown' &&
+        readMetaBoolean(field.metadata, 'searchable') &&
+        (typeof optionSource !== 'string' || optionSource.trim() === '')
+    );
 }
 
 function choiceThumb(url: string | undefined): string {
@@ -364,7 +398,22 @@ function ratingStars(field: IBuilderField): number[] {
                                 />
 
                                 <div v-else-if="field.type === 'dropdown'">
+                                    <SearchableSelect
+                                        v-if="isSearchableDropdown(field)"
+                                        :id="`preview-field-${field.id}`"
+                                        :model-value="dropdownSelection[field.id] ?? ''"
+                                        :options="dropdownOptions(field)"
+                                        :placeholder="field.placeholder?.trim() || 'Pilih salah satu…'"
+                                        search-placeholder="Cari opsi"
+                                        empty-text="Tidak ada opsi yang cocok."
+                                        :aria-label="field.label"
+                                        :aria-required="field.required || undefined"
+                                        :show-initials="false"
+                                        class="bg-muted/20 h-11 w-full text-sm"
+                                        @update:model-value="dropdownSelection[field.id] = $event"
+                                    />
                                     <SimpleSelect
+                                        v-else
                                         :id="`preview-field-${field.id}`"
                                         :model-value="dropdownSelection[field.id] ?? ''"
                                         :options="dropdownOptions(field)"
@@ -424,6 +473,54 @@ function ratingStars(field: IBuilderField): number[] {
                                         <span>{{ optionLabel(opt) }}</span>
                                     </label>
                                 </div>
+
+                                <fieldset
+                                    v-else-if="field.type === 'date' && readMetaBoolean(field.metadata ?? {}, 'range')"
+                                    role="group"
+                                    class="grid gap-3"
+                                >
+                                    <legend class="text-sm font-medium">{{ field.label }}</legend>
+                                    <div class="grid gap-3 sm:grid-cols-2">
+                                        <div class="grid gap-1.5">
+                                            <label :for="`preview-field-${field.id}-start`" class="text-xs font-medium">
+                                                Tanggal mulai
+                                            </label>
+                                            <DatePicker
+                                                :id="`preview-field-${field.id}-start`"
+                                                :model-value="dateRangeValue(field.id, 'start')"
+                                                :placeholder="field.placeholder?.trim() || 'Pilih tanggal mulai'"
+                                                class="text-sm disabled:opacity-100"
+                                                @update:model-value="updateDateRangeValue(field.id, 'start', $event)"
+                                            />
+                                        </div>
+                                        <div class="grid gap-1.5">
+                                            <label :for="`preview-field-${field.id}-end`" class="text-xs font-medium">
+                                                Tanggal selesai
+                                            </label>
+                                            <DatePicker
+                                                :id="`preview-field-${field.id}-end`"
+                                                :model-value="dateRangeValue(field.id, 'end')"
+                                                :placeholder="field.placeholder?.trim() || 'Pilih tanggal selesai'"
+                                                class="text-sm disabled:opacity-100"
+                                                @update:model-value="updateDateRangeValue(field.id, 'end', $event)"
+                                            />
+                                        </div>
+                                    </div>
+                                </fieldset>
+
+                                <FormDateTimePicker
+                                    v-else-if="
+                                        field.type === 'date' && readMetaBoolean(field.metadata ?? {}, 'withTime')
+                                    "
+                                    :id="`preview-field-${field.id}`"
+                                    :label="field.label"
+                                    :model-value="dateTimeSelection[field.id] ?? ''"
+                                    :placeholder="field.placeholder?.trim() || 'Pilih tanggal dan jam'"
+                                    :min-date-time="fieldDateTimeBound(field, 'min_date')"
+                                    :max-date-time="fieldDateTimeBound(field, 'max_date')"
+                                    :required="field.required"
+                                    @update:model-value="dateTimeSelection[field.id] = $event"
+                                />
 
                                 <DatePicker
                                     v-else-if="field.type === 'date'"

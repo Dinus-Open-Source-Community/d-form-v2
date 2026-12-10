@@ -7,6 +7,7 @@ use App\Enums\FormAnswerReviewStatus;
 use App\Models\Event;
 use App\Models\Form;
 use App\Models\FormAnswer;
+use App\Models\FormField;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -125,5 +126,35 @@ class FormAnswersPaginationTest extends TestCase
                 ->where('submissionsCount', 4)
                 ->has('selectableSubmissionIds', 3)
                 ->where('bulkSelectableTotal', 3));
+    }
+
+    public function test_currency_answer_preserves_integer_precision_in_display_payload(): void
+    {
+        $owner = $this->admin();
+        [$event, $form] = $this->eventAndForm($owner);
+
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'input',
+            'name' => 'amount',
+            'label' => 'Nominal',
+            'order' => 1,
+            'metadata' => ['type' => 'number', 'rules' => ['format' => 'currency']],
+        ]);
+        FormAnswer::factory()->create([
+            'form_id' => $form->id,
+            'user_id' => null,
+            'answers' => ['amount' => 9007199254740993],
+        ]);
+
+        $this->actingAs($owner)
+            ->get(route('dashboard.events.forms.show', [
+                'event' => $event,
+                'form' => $form,
+                'tab' => 'jawaban',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('submissions.0.answers.amount', '9007199254740993'));
     }
 }

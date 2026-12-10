@@ -1,5 +1,6 @@
 import type { IFormFieldMetadata, TFormFieldMetadataBag, TFormFieldRules } from '@/types/form';
 import { isRecord } from '@/lib/isRecord';
+import { isFormBuilderFieldType } from '@/lib/formBuilderFieldType';
 
 /**
  * Baca flag boolean dari metadata API/Laravel tanpa jebakan `Boolean("false") === true`.
@@ -60,6 +61,12 @@ export function readFieldRules(field: IFormField): TFormFieldRules {
 export function readMetaText(metadata: TFormFieldMetadataBag, key: keyof IFormFieldMetadata, fallback = ''): string {
     const value = metadata[key];
     return typeof value === 'string' ? value : fallback;
+}
+
+/** Read `metadata.builderType` only when it belongs to the shared FE type registry. */
+export function readMetaBuilderType(metadata: TFormFieldMetadataBag): TFormBuilderType | undefined {
+    const value = metadata.builderType;
+    return isFormBuilderFieldType(value) ? value : undefined;
 }
 
 /** Nilai number finite dari metadata; tipe lain (payload malformed) jatuh ke `fallback`. */

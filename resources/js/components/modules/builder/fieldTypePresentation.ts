@@ -1,6 +1,8 @@
 import type { TIconComponent } from '@/types/icons';
+import { isFormBuilderFieldType } from '@/lib/formBuilderFieldType';
 import {
     AlignLeft,
+    CheckCircle2,
     Calendar,
     ChevronDown,
     CircleDot,
@@ -10,6 +12,7 @@ import {
     Heading as HeadingIcon,
     IdCard,
     ImagePlus,
+    Link,
     Banknote,
     Mail,
     MapPin,
@@ -38,10 +41,10 @@ export interface IFieldTypeMeta {
 const SHORT_TEXT_META: IFieldTypeMeta = { icon: Type, label: 'Teks pendek', tone: 'neutral' };
 
 /**
- * Satu sumber label/ikon/tone untuk 20 tipe builder.
+ * Satu sumber label/ikon/tone untuk tipe builder.
  * Kartu kanvas dan drawer editor membaca map ini agar keduanya tidak pernah berbeda.
  */
-export const FIELD_TYPE_META: Record<string, IFieldTypeMeta> = {
+export const FIELD_TYPE_META: Record<TFormBuilderType, IFieldTypeMeta> = {
     short_text: SHORT_TEXT_META,
     long_text: { icon: AlignLeft, label: 'Teks panjang', tone: 'neutral' },
     email: { icon: Mail, label: 'Email', tone: 'primary' },
@@ -63,11 +66,16 @@ export const FIELD_TYPE_META: Record<string, IFieldTypeMeta> = {
     image: { icon: ImagePlus, label: 'Gambar', tone: 'neutral' },
     paragraph: { icon: TextCursorInput, label: 'Paragraf', tone: 'neutral' },
     divider: { icon: Minus, label: 'Pemisah', tone: 'neutral' },
+    banner: { icon: ImagePlus, label: 'Banner formulir', tone: 'neutral' },
+    confirmation: { icon: CheckCircle2, label: 'Konfirmasi', tone: 'primary' },
+    url: { icon: Link, label: 'Tautan', tone: 'primary' },
+    address: { icon: MapPin, label: 'Alamat', tone: 'primary' },
+    yes_no: { icon: CircleDot, label: 'Ya/Tidak', tone: 'primary' },
 };
 
 /** Meta untuk tipe yang belum dikenal builder (payload lama / tipe baru) tanpa melempar error. */
 export function resolveFieldTypeMeta(type: string): IFieldTypeMeta {
-    return FIELD_TYPE_META[type] ?? SHORT_TEXT_META;
+    return isFormBuilderFieldType(type) ? FIELD_TYPE_META[type] : SHORT_TEXT_META;
 }
 
 /** Latar + warna ikon chip tipe pada kartu dan badge drawer. */

@@ -16,6 +16,88 @@ async function waitForHydration(page: Page): Promise<void> {
 }
 
 test.describe('FAB kanvas mobile', () => {
+    test('menambahkan komponen Tanggal Lahir dari sheet dan mempertahankan preset', async ({
+        page,
+        fixtureEvent,
+        fixtureForm,
+    }) => {
+        await page.goto(`/admin/events/${fixtureEvent.eventId}/forms/${fixtureForm.primary.formId}`, {
+            waitUntil: 'domcontentloaded',
+        });
+        await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
+        await waitForHydration(page);
+
+        await page.getByRole('button', { name: 'Add field' }).click();
+
+        const sheet = page.getByRole('dialog');
+        await expect(sheet).toBeVisible();
+        await page.getByPlaceholder('Search components...').fill('Tanggal Lahir');
+        await sheet.getByRole('button', { name: /Tanggal Lahir/ }).click();
+
+        await expect(sheet).toHaveCount(0);
+        await expect(page.locator('.fb-field-row')).toHaveCount(2);
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const editor = page.getByRole('dialog');
+        await expect(editor.getByRole('switch', { name: 'Tanggal lahir' })).toHaveAttribute('aria-checked', 'true');
+        await expect(editor.getByRole('switch', { name: 'Sertakan jam' })).toHaveAttribute('aria-checked', 'false');
+    });
+
+    test('menambahkan preset Rentang Tanggal dari sheet mobile', async ({ page, fixtureEvent, fixtureForm }) => {
+        await page.goto(`/admin/events/${fixtureEvent.eventId}/forms/${fixtureForm.primary.formId}`, {
+            waitUntil: 'domcontentloaded',
+        });
+        await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
+        await waitForHydration(page);
+
+        await page.getByRole('button', { name: 'Add field' }).click();
+
+        const sheet = page.getByRole('dialog');
+        await page.getByPlaceholder('Search components...').fill('Rentang Tanggal');
+        await sheet.getByRole('button', { name: /Rentang Tanggal/ }).click();
+
+        await expect(sheet).toHaveCount(0);
+        await expect(page.locator('.fb-field-row')).toHaveCount(2);
+        await page
+            .getByRole('button', { name: /^Ubah field/ })
+            .last()
+            .click();
+
+        const editor = page.getByRole('dialog');
+        await expect(editor.getByRole('switch', { name: 'Rentang tanggal' })).toHaveAttribute('aria-checked', 'true');
+        await expect(editor.getByRole('switch', { name: 'Tanggal lahir' })).toHaveAttribute('aria-checked', 'false');
+    });
+
+    test('combobox dropdown pada canvas dapat dicari dan dipilih dengan sentuhan', async ({
+        page,
+        fixtureEvent,
+        fixtureForm,
+    }) => {
+        await page.goto(`/admin/events/${fixtureEvent.eventId}/forms/${fixtureForm.primary.formId}`, {
+            waitUntil: 'domcontentloaded',
+        });
+        await expect(page.locator('#f-title')).toBeVisible({ timeout: 20_000 });
+        await waitForHydration(page);
+
+        await page.getByRole('button', { name: 'Add field' }).click();
+        const palette = page.getByRole('dialog');
+        await page.getByPlaceholder('Search components...').fill('Dropdown');
+        await palette.getByRole('button', { name: /Dropdown/ }).click();
+
+        const field = page.locator('.fb-field-row').last();
+        const dropdown = field.getByRole('combobox', { name: 'Dropdown' });
+
+        await dropdown.tap();
+        await page.getByRole('searchbox', { name: 'Cari opsi' }).fill('Option 2');
+        await expect(page.getByRole('option', { name: /Option 1/ })).toHaveCount(0);
+        await expect(page.getByRole('option', { name: /Option 2/ })).toBeVisible();
+        await page.getByRole('option', { name: /Option 2/ }).tap();
+        await expect(dropdown).toContainText('Option 2');
+    });
+
     test('bulat, mengambang di atas bar aksi, dan tidak memfokuskan input pencarian', async ({
         page,
         fixtureEvent,
