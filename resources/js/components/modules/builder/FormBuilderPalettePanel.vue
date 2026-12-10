@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import DraggableItem from '@/components/modules/builder/DraggableItem.vue';
 import { ChevronRight, Search } from 'lucide-vue-next';
-import type { IFormBuilderPaletteCategory } from '@/components/modules/builder/formBuilderPalette';
+import {
+    filterFormBuilderPaletteFields,
+    type IFormBuilderPaletteCategory,
+} from '@/components/modules/builder/formBuilderPalette';
 
 const searchQuery = defineModel<string>('searchQuery', { required: true });
+const categorySearchQueries = defineModel<Record<string, string>>('categorySearchQueries', { required: true });
 
 const props = defineProps<{
     categories: IFormBuilderPaletteCategory[];
@@ -20,6 +24,16 @@ defineEmits<{
 function isCategoryExpanded(name: string): boolean {
     const q = searchQuery.value.trim();
     return q !== '' ? true : name === props.openCategoryName;
+}
+
+function isCategorySearchVisible(name: string): boolean {
+    return searchQuery.value.trim() === '' && name === props.openCategoryName;
+}
+
+function categoryFields(category: IFormBuilderPaletteCategory): IFormBuilderPaletteCategory['fields'] {
+    if (!isCategorySearchVisible(category.name)) return category.fields;
+
+    return filterFormBuilderPaletteFields(category.fields, categorySearchQueries.value[category.name] ?? '');
 }
 </script>
 
@@ -67,13 +81,36 @@ function isCategoryExpanded(name: string): boolean {
                 >
                     <div class="min-h-0 overflow-hidden">
                         <div class="flex flex-col gap-1.5 pt-0.5">
+                            <div v-if="isCategorySearchVisible(cat.name)" class="relative mb-1">
+                                <Search
+                                    class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+                                    aria-hidden="true"
+                                />
+                                <input
+                                    v-model="categorySearchQueries[cat.name]"
+                                    type="search"
+                                    :aria-label="`Cari komponen di kategori ${cat.name}`"
+                                    placeholder="Cari di kategori ini…"
+                                    class="border-border bg-background text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/20 h-10 w-full rounded-md border py-2 pr-3 pl-9 text-sm shadow-xs transition-[border-color,box-shadow] focus:ring-2 focus:outline-none"
+                                />
+                            </div>
                             <DraggableItem
-                                v-for="f in cat.fields"
-                                :key="f.type"
+                                v-for="f in categoryFields(cat)"
+                                :key="f.format ?? f.preset ?? f.type"
                                 v-bind="f"
                                 @drag-start="$emit('paletteDragStart')"
                                 @drag-end="$emit('paletteDragEnd')"
                             />
+                            <p
+                                v-if="
+                                    isCategorySearchVisible(cat.name) &&
+                                    (categorySearchQueries[cat.name] ?? '').trim() !== '' &&
+                                    categoryFields(cat).length === 0
+                                "
+                                class="text-muted-foreground px-2 py-3 text-center text-xs"
+                            >
+                                Tidak ada komponen yang cocok di kategori ini.
+                            </p>
                         </div>
                     </div>
                 </div>

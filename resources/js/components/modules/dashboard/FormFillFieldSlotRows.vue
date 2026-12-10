@@ -3,6 +3,8 @@ import { computed, onUnmounted, ref, type UnwrapNestedRefs } from 'vue';
 import { CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
+import { SearchableSelect } from '@/components/ui/searchable-select';
+import FormDateTimePicker from '@/components/core/FormDateTimePicker.vue';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { StyledSelect } from '@/components/ui/styled-select';
@@ -18,8 +20,10 @@ import {
     sanitizeFieldInput,
     type TFieldInputSubtype,
 } from '@/lib/fieldInputPatterns';
+import { normalizeRupiahInput } from '@/lib/formCurrencyInput';
 import { formFillSlotUi } from '@/lib/formFillSlotUi';
-import { readMetaBoolean } from '@/lib/formFieldMetadata';
+import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
+import { formDateRangeEndpoints, setFormDateRangeEndpoint } from '@/lib/formDateRange';
 import { DEFAULT_MULTIPLE_UPLOAD_MAX_FILES, DEFAULT_MULTIPLE_UPLOAD_MAX_TOTAL_SIZE_KB } from '@/lib/uploadValidation';
 import type { TFormFillPageContext } from '@/hooks/useFormFillPage';
 import type { IFormFieldParticipationSlot, TFormFillSlotVariant } from '@/types/form';
@@ -56,6 +60,14 @@ const descriptionHtml = computed(() =>
     props.field.description ? formatParagraphContentToHtml(props.field.description) : ''
 );
 
+const isDateRangeField = computed(
+    () =>
+        (props.ctx.builderType(props.field) === 'date' || props.field.type === 'datePicker') &&
+        readMetaBoolean(props.ctx.metadata(props.field), 'range')
+);
+const dateRangeEndpoints = computed(() => formDateRangeEndpoints(props.ctx.answerForm[props.storageKey]));
+const dateRangeError = computed(() => (isDateRangeField.value ? props.ctx.fieldError(props.storageKey) : undefined));
+
 /** Field yang jawabannya berkas: kartu unggah menggantikan dropzone lama. */
 const isFileField = computed(() =>
     ['file_upload', 'image_upload', 'fileUpload'].includes(props.ctx.builderType(props.field))
@@ -65,6 +77,52 @@ const isFileField = computed(() =>
 const isDuClassField = computed<boolean>(
     () => props.field.name === 'du_course_uid' || props.ctx.metadata(props.field).options_source === 'du_catalog'
 );
+
+const isSearchableDropdown = computed<boolean>(() => {
+    const metadata = props.ctx.metadata(props.field);
+    const optionSource = metadata.options_source;
+
+    return (
+        props.ctx.builderType(props.field) === 'dropdown' &&
+        props.field.type === 'select' &&
+        !props.ctx.isMultipleSelect(props.field) &&
+        readMetaBoolean(metadata, 'searchable') &&
+        !isDuClassField.value &&
+        (typeof optionSource !== 'string' || optionSource.trim() === '')
+    );
+});
+
+const searchableDropdownOptions = computed(() =>
+    props.ctx
+        .getOptionRows(props.field)
+        .flatMap((row) => (row.optionId ? [{ value: row.optionId, label: row.label }] : []))
+);
+
+const isDateTimeField = computed(
+    () =>
+        !isDateRangeField.value &&
+        (props.ctx.builderType(props.field) === 'date' || props.field.type === 'datePicker') &&
+        readMetaBoolean(props.ctx.metadata(props.field), 'withTime')
+);
+
+const isBirthDateField = computed(() => props.ctx.metadata(props.field).validationPreset === 'birth_date');
+const birthDateError = computed(() => (isBirthDateField.value ? props.ctx.fieldError(props.storageKey) : undefined));
+const isCurrencyField = computed<boolean>(
+    () =>
+        props.ctx.builderType(props.field) === 'number' &&
+        readRuleSet(props.ctx.metadata(props.field)).format === 'currency'
+);
+const currencyInputDisplayValue = computed(() => normalizeRupiahInput(textAnswer(props.storageKey)).displayValue);
+const currencyFieldError = computed(() => (isCurrencyField.value ? props.ctx.fieldError(props.storageKey) : undefined));
+const currencyInputErrorMessage = computed(
+    () => currencyFieldError.value ?? 'Nominal harus berupa angka bulat tanpa huruf, tanda minus, atau desimal.'
+);
+
+function dateTimeRule(key: 'min_date' | 'max_date'): string | undefined {
+    const value = readRuleSet(props.ctx.metadata(props.field))[key];
+
+    return typeof value === 'string' ? value : undefined;
+}
 
 /** Berkas yang menunggu submit; nilai awal field file selalu `null`. */
 const selectedFile = computed<File | null>(() => {
@@ -163,6 +221,14 @@ function setTextAnswer(name: string, value: string | number): void {
     props.ctx.setAnswer(name, String(value));
 }
 
+function setDateRangeEndpoint(endpoint: 'start' | 'end', value: string): void {
+    props.ctx.setAnswer(
+        props.storageKey,
+        setFormDateRangeEndpoint(props.ctx.answerForm[props.storageKey], endpoint, value)
+    );
+    props.ctx.answerForm.clearErrors(props.storageKey);
+}
+
 /**
  * Pemetaan dari tipe builder. Dipakai lebih dulu karena field lama menyimpan
  * `metadata.type` generik (`text`) walau jenis sebenarnya `phone` atau `number`.
@@ -219,6 +285,7 @@ const ruleHints = computed<string[]>(() => {
 });
 
 const strictInvalid = computed<boolean>(() => {
+    if (isCurrencyField.value) return Boolean(currencyFieldError.value);
     if (strictSubtype.value === null) return false;
 
     return !isValidFieldInput(strictSubtype.value, textAnswer(props.storageKey));
@@ -239,6 +306,51 @@ function flagBlockedCharacter(): void {
     }, 2200);
 }
 
+function inputEventFrom(event: Event): InputEvent | null {
+    return typeof InputEvent !== 'undefined' && event instanceof InputEvent ? event : null;
+}
+
+function shouldRejectCurrencyInput(value: string, event: InputEvent | null): boolean {
+    const hasRejectedCharacters = normalizeRupiahInput(value).hasRejectedCharacters;
+
+    if (
+        event?.inputType === 'insertText' &&
+        event.data !== null &&
+        /[^0-9]/.test(event.data) &&
+        (event.data.length === 1 || hasRejectedCharacters)
+    ) {
+        return true;
+    }
+
+    if (event?.inputType.startsWith('delete') === true) return false;
+    if (event?.inputType === 'insertText' && event.data !== null && /^\d$/.test(event.data)) return false;
+
+    return hasRejectedCharacters;
+}
+
+function cursorPositionAfterDigits(value: string, digitCount: number): number {
+    if (digitCount <= 0) return 0;
+
+    let digitsSeen = 0;
+    for (let index = 0; index < value.length; index += 1) {
+        if (!/\d/.test(value[index] ?? '')) continue;
+        digitsSeen += 1;
+        if (digitsSeen === digitCount) return index + 1;
+    }
+
+    return value.length;
+}
+
+function updateCurrencyInputDisplay(
+    input: HTMLInputElement,
+    displayValue: string,
+    digitCountBeforeCursor: number
+): void {
+    input.value = displayValue;
+    const caretPosition = cursorPositionAfterDigits(displayValue, digitCountBeforeCursor);
+    input.setSelectionRange(caretPosition, caretPosition);
+}
+
 /**
  * Dipanggil dari event input native, bukan dari v-model: nilai DOM dipaksa sama dengan
  * hasil sanitasi. Tanpa ini, ketikan yang seluruhnya dibuang (mis. "asas") tidak mengubah
@@ -247,6 +359,35 @@ function flagBlockedCharacter(): void {
 function onStrictInputEvent(event: Event): void {
     const input = event.target as HTMLInputElement;
     const subtype = strictSubtype.value;
+    const inputEvent = inputEventFrom(event);
+
+    if (isCurrencyField.value) {
+        const rawValue = input.value;
+        const cursorIndex = input.selectionStart ?? rawValue.length;
+        const digitCountBeforeCursor = rawValue.slice(0, cursorIndex).replace(/\D/g, '').length;
+
+        if (shouldRejectCurrencyInput(rawValue, inputEvent)) {
+            const previousValue = textAnswer(props.storageKey);
+            const previousDisplayValue = normalizeRupiahInput(previousValue).displayValue;
+            updateCurrencyInputDisplay(
+                input,
+                previousDisplayValue,
+                Math.min(digitCountBeforeCursor, previousValue.length)
+            );
+            flagBlockedCharacter();
+            return;
+        }
+
+        const normalized = normalizeRupiahInput(rawValue);
+        updateCurrencyInputDisplay(input, normalized.displayValue, digitCountBeforeCursor);
+        props.ctx.setAnswer(props.storageKey, normalized.canonicalValue);
+
+        if (normalized.canonicalValue !== '') {
+            props.ctx.answerForm.clearErrors(props.storageKey);
+        }
+
+        return;
+    }
 
     if (subtype === null) {
         setTextAnswer(props.storageKey, input.value);
@@ -322,7 +463,8 @@ async function pickFiles(files: File[]): Promise<void> {
 <template>
     <CardHeader :class="[ui.headerBorderClass, ui.cardHeaderSpacingClass]">
         <label
-            :for="storageKey"
+            :id="`${storageKey}-label`"
+            :for="isDateRangeField ? undefined : storageKey"
             class="text-foreground flex flex-col items-start gap-0.5 text-sm font-semibold tracking-[-0.005em]"
         >
             <span class="flex items-start gap-1">
@@ -364,9 +506,11 @@ async function pickFiles(files: File[]): Promise<void> {
                 :inputmode="strictPattern?.inputMode"
                 :placeholder="ctx.getPlaceholder(field)"
                 :maxlength="ctx.maxLengthForField(field) ?? strictPattern?.maxLength"
-                :aria-invalid="strictInvalid"
-                :aria-describedby="strictInvalid ? `${storageKey}-pattern-error` : undefined"
-                :model-value="textAnswer(storageKey)"
+                :aria-invalid="strictInvalid || (isCurrencyField && blockedNotice)"
+                :aria-describedby="
+                    strictInvalid || (isCurrencyField && blockedNotice) ? `${storageKey}-pattern-error` : undefined
+                "
+                :model-value="isCurrencyField ? currencyInputDisplayValue : textAnswer(storageKey)"
                 @input="onStrictInputEvent"
             />
             <p
@@ -375,7 +519,7 @@ async function pickFiles(files: File[]): Promise<void> {
                 class="text-destructive mt-1 text-xs"
                 aria-live="polite"
             >
-                {{ strictPattern?.message }}
+                {{ isCurrencyField ? currencyInputErrorMessage : strictPattern?.message }}
             </p>
             <p
                 v-if="ctx.maxLengthForField(field)"
@@ -435,6 +579,81 @@ async function pickFiles(files: File[]): Promise<void> {
             :model-value="textAnswer(storageKey)"
             @update:model-value="setTextAnswer(storageKey, $event)"
         />
+
+        <fieldset
+            v-if="isDateRangeField"
+            role="group"
+            :aria-labelledby="`${storageKey}-label`"
+            :aria-describedby="dateRangeError ? `${storageKey}-range-error` : undefined"
+            class="grid gap-3"
+        >
+            <legend class="sr-only">{{ field.label }}</legend>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div class="grid gap-1.5">
+                    <label :for="`${storageKey}-start`" class="text-xs font-medium">Tanggal mulai</label>
+                    <DatePicker
+                        :id="`${storageKey}-start`"
+                        :model-value="dateRangeEndpoints[0]"
+                        class="min-h-11"
+                        :aria-invalid="Boolean(dateRangeError)"
+                        @update:model-value="setDateRangeEndpoint('start', $event)"
+                    />
+                </div>
+                <div class="grid gap-1.5">
+                    <label :for="`${storageKey}-end`" class="text-xs font-medium">Tanggal selesai</label>
+                    <DatePicker
+                        :id="`${storageKey}-end`"
+                        :model-value="dateRangeEndpoints[1]"
+                        class="min-h-11"
+                        :aria-invalid="Boolean(dateRangeError)"
+                        @update:model-value="setDateRangeEndpoint('end', $event)"
+                    />
+                </div>
+            </div>
+            <p
+                v-if="dateRangeError"
+                :id="`${storageKey}-range-error`"
+                class="text-destructive text-xs font-medium"
+                role="alert"
+            >
+                {{ dateRangeError }}
+            </p>
+        </fieldset>
+
+        <FormDateTimePicker
+            v-else-if="isDateTimeField"
+            :id="storageKey"
+            :label="field.label"
+            :model-value="textAnswer(storageKey)"
+            :min-date-time="dateTimeRule('min_date')"
+            :max-date-time="dateTimeRule('max_date')"
+            :required="ctx.isRequired(field)"
+            :aria-invalid="Boolean(ctx.fieldError(storageKey))"
+            @update:model-value="ctx.setAnswer(storageKey, $event)"
+        />
+
+        <div
+            v-else-if="isBirthDateField"
+            role="group"
+            :aria-labelledby="`${storageKey}-label`"
+            :aria-describedby="birthDateError ? `${storageKey}-error` : undefined"
+        >
+            <DatePicker
+                :id="storageKey"
+                :model-value="textAnswer(storageKey)"
+                class="min-h-11"
+                :aria-invalid="Boolean(birthDateError)"
+                @update:model-value="setTextAnswer(storageKey, $event)"
+            />
+            <p
+                v-if="birthDateError"
+                :id="`${storageKey}-error`"
+                class="text-destructive mt-1.5 text-xs font-medium"
+                role="alert"
+            >
+                {{ birthDateError }}
+            </p>
+        </div>
 
         <DatePicker
             v-else-if="ctx.builderType(field) === 'date' || field.type === 'datePicker'"
@@ -524,6 +743,21 @@ async function pickFiles(files: File[]): Promise<void> {
                 />
             </label>
         </div>
+
+        <SearchableSelect
+            v-else-if="isSearchableDropdown"
+            :id="storageKey"
+            :model-value="textAnswer(storageKey)"
+            :options="searchableDropdownOptions"
+            :placeholder="ctx.getPlaceholder(field) || 'Select an option'"
+            search-placeholder="Cari opsi"
+            empty-text="Tidak ada opsi yang cocok."
+            :aria-label="field.label"
+            :aria-invalid="ctx.fieldError(storageKey) ? true : undefined"
+            :show-initials="false"
+            class="h-11 min-h-11"
+            @update:model-value="setTextAnswer(storageKey, $event)"
+        />
 
         <StyledSelect
             v-else-if="

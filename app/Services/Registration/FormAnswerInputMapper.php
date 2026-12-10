@@ -6,6 +6,7 @@ use App\Models\Form;
 use App\Models\FormField;
 use App\Support\FormFieldTypeMapping;
 use Carbon\CarbonImmutable;
+use App\Support\FormCurrencyAnswer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
@@ -190,133 +191,13 @@ final class FormAnswerInputMapper
             return Arr::get($validated, $inputName, []) ?? [];
         }
 
-        if ($this->isCurrencyField($field)) {
+        if (FormCurrencyAnswer::isCurrencyField($field)) {
             $value = Arr::get($validated, $inputName);
 
             return $value === null || $value === '' ? null : (int) $value;
         }
 
         return Arr::get($validated, $inputName);
-    }
-
-    private function isConsentField(FormField $field): bool
-    {
-        return $field->input_type === 'checkbox'
-            && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'consent';
-    }
-
-    private function isScaleField(FormField $field): bool
-    {
-        return $field->input_type === 'input'
-            && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'scale';
-    }
-
-    private function isMatrixField(FormField $field): bool
-    {
-        return $field->input_type === 'checkbox'
-            && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'matrix';
-    }
-
-    private function isLocationPickerField(FormField $field): bool
-    {
-        return $field->input_type === 'input'
-            && FormFieldTypeMapping::builderTypeFromMetadata($field->metadata) === 'location_picker';
-    }
-
-    /**
-     * Store validated browser coordinates as JSON numbers and normalize label whitespace.
-     *
-     * @return array{lat: float, lng: float, label: string}|null
-     */
-    private function locationPickerAnswer(mixed $value, FormField $field): ?array
-    {
-        if ($value === null || $value === '' || $value === []) {
-            return null;
-        }
-
-        if (
-            ! is_array($value)
-            || ! is_numeric($value['lat'] ?? null)
-            || ! is_numeric($value['lng'] ?? null)
-            || ! is_string($value['label'] ?? null)
-        ) {
-            throw ValidationException::withMessages([
-                $field->name => 'The submitted location is invalid. Please reload the form and try again.',
-            ]);
-        }
-
-        return [
-            'lat' => (float) $value['lat'],
-            'lng' => (float) $value['lng'],
-            'label' => trim($value['label']),
-        ];
-    }
-
-    /**
-     * Reorder the submitted row map to match the row order stored in metadata.
-     *
-     * @return array<string, string>
-     */
-    private function matrixAnswer(mixed $value, FormField $field): array
-    {
-        if (! is_array($value)) {
-            return [];
-        }
-
-        $metadata = $field->metadata instanceof Collection
-            ? $field->metadata->all()
-            : (is_array($field->metadata) ? $field->metadata : []);
-        $rows = $metadata['rows'] ?? null;
-        if (! is_array($rows) || ! array_is_list($rows)) {
-            return [];
-        }
-
-        $orderedAnswers = [];
-        foreach ($rows as $row) {
-            if (! is_array($row) || ! is_string($row['id'] ?? null)) {
-                continue;
-            }
-
-            $rowId = $row['id'];
-            $columnId = $value[$rowId] ?? null;
-            if (is_string($columnId)) {
-                $orderedAnswers[$rowId] = $columnId;
-            }
-        }
-
-        return $orderedAnswers;
-    }
-
-    /**
-     * Create consent evidence using only the submitted checkbox state and the
-     * policy version currently stored on the field.
-     *
-     * @return array{agreed: true, agreed_at: string, policyVersion: string}|null
-     *
-     * @throws ValidationException When persisted consent metadata is invalid.
-     */
-    private function consentAnswer(mixed $value, FormField $field): ?array
-    {
-        if (! filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
-            return null;
-        }
-
-        $metadata = $field->metadata;
-        $policyVersion = $metadata instanceof Collection
-            ? $metadata->get('policyVersion')
-            : (is_array($metadata) ? ($metadata['policyVersion'] ?? null) : null);
-
-        if (! is_string($policyVersion) || trim($policyVersion) === '') {
-            throw ValidationException::withMessages([
-                $field->name => 'The consent policy is unavailable. Please reload the form and try again.',
-            ]);
-        }
-
-        return [
-            'agreed' => true,
-            'agreed_at' => CarbonImmutable::now('UTC')->toIso8601String(),
-            'policyVersion' => $policyVersion,
-        ];
     }
 
     private function isCurrencyField(FormField $field): bool

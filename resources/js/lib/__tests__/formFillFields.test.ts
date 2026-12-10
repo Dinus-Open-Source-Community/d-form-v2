@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeFormField } from '@/lib/__tests__/formFillFieldFixtures';
+import { DISPLAY_ONLY_BUILDER_TYPES } from '@/lib/formFieldContract';
 import {
     buildBundleAnswerKey,
     containsAccountEmail,
@@ -95,6 +96,28 @@ describe('formFillFields: builder type and display-only', () => {
         expect(isFormFillFieldDisplayOnly(makeFormField({ name: 'cv', type: 'fileUpload' }))).toBe(false);
     });
 
+    it('does not create fill answer keys or initial values for display-only fields', () => {
+        for (const type of DISPLAY_ONLY_BUILDER_TYPES) {
+            const field = makeFormField({
+                name: `display_${type}`,
+                type,
+                metadata: { builderType: type, duplicatable: true },
+            });
+
+            expect(formFieldAnswerKeys({ field, registrationMode: 'bundle', memberSlots: 2 })).toEqual([]);
+            expect(
+                Object.hasOwn(
+                    createFormFillInitialValues({
+                        fields: [field],
+                        memberSlots: 0,
+                        registrationMode: 'bundle',
+                    }),
+                    field.name
+                )
+            ).toBe(false);
+        }
+    });
+
     it('falls back to the API type when metadata has no builderType', () => {
         expect(formFillBuilderType(makeFormField({ name: 'name', type: 'input' }))).toBe('input');
     });
@@ -107,6 +130,11 @@ describe('formFillFields: initial answer values', () => {
                 makeFormField({ name: 'name', type: 'input' }),
                 makeFormField({ name: 'topics', type: 'checkbox' }),
                 makeFormField({ name: 'skills', type: 'select', metadata: { is_multiple: true } }),
+                makeFormField({
+                    name: 'period',
+                    type: 'datePicker',
+                    metadata: { range: true },
+                }),
                 makeFormField({ name: 'cv', type: 'fileUpload' }),
                 makeFormField({ name: 'intro', type: 'heading' }),
             ],
@@ -118,6 +146,7 @@ describe('formFillFields: initial answer values', () => {
             name: '',
             topics: [],
             skills: [],
+            period: null,
             cv: null,
         });
     });

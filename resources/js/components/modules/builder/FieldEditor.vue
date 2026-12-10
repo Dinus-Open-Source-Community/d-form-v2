@@ -3,6 +3,15 @@ import { computed, ref, watch } from 'vue';
 import type { IBuilderField, IFieldOptionEntry } from '@/types/form-builder';
 import type { TFormPurpose } from '@/types/form';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
+import { readMetaBoolean, readRuleSet } from '@/lib/formFieldMetadata';
+import { updateBirthDatePresetMetadata } from '@/components/modules/builder/formBuilderDatePreset';
+import { updateFormBuilderDateRangeMetadata } from '@/components/modules/builder/formBuilderDateRange';
+import {
+    convertFormDateBound,
+    formDateTimeInputValue,
+    serializeFormDateTimeInput,
+    type TFormDateTimeBoundEdge,
+} from '@/lib/formDateTime';
 import { createUuid } from '@/lib/uuid';
 import {
     DEFAULT_ALLOWED_MIME_TYPES,
@@ -63,6 +72,12 @@ const config = computed(() => resolveFieldTypeMeta(props.field.type));
 const isLockedSystemField = computed(
     () => props.field.name === 'du_course_uid' && props.field.metadata?.locked === true
 );
+const withTime = computed(() => readMetaBoolean(props.field.metadata ?? {}, 'withTime'));
+const isBirthDatePreset = computed(() => props.field.metadata?.validationPreset === 'birth_date');
+const isDateRange = computed(() => readMetaBoolean(props.field.metadata ?? {}, 'range'));
+
+type TDateTimeRuleKey = 'min_date' | 'max_date';
+type TDateAgeKey = 'minAge' | 'maxAge';
 
 /** Integrasi redeem DU hanya untuk field pilihan kustom, bukan field sistem DU. */
 const duFieldEligible = computed<boolean>(
@@ -169,10 +184,14 @@ const FORMAT_OPTIONS: SimpleSelectOption[] = [
     { value: 'nim', label: 'NIM, 5 sampai 20 angka' },
     { value: 'postal_code', label: 'Kode pos, 5 angka' },
 ];
+const NUMBER_FORMAT_OPTIONS: SimpleSelectOption[] = [...FORMAT_OPTIONS, { value: 'currency', label: 'Nominal Rupiah' }];
 
 /** Format isian hanya relevan untuk field teks, angka, dan telepon. */
 const supportsInputFormat = computed<boolean>(() =>
     ['short_text', 'long_text', 'number', 'phone', 'email'].includes(props.field.type)
+);
+const inputFormatOptions = computed<SimpleSelectOption[]>(() =>
+    props.field.type === 'number' ? NUMBER_FORMAT_OPTIONS : FORMAT_OPTIONS
 );
 
 const currentFormat = computed<string>(() => {
@@ -187,6 +206,8 @@ const currentFormat = computed<string>(() => {
 
 /** `none` menghapus kunci agar payload tetap bersih, bukan menyimpan penanda kosong. */
 function setFormat(value: string): void {
+    if (value === 'currency' && props.field.type !== 'number') return;
+
     const rules: Record<string, unknown> =
         props.field.metadata?.rules !== null && typeof props.field.metadata?.rules === 'object'
             ? { ...(props.field.metadata?.rules as Record<string, unknown>) }
@@ -206,6 +227,93 @@ function updateMeta(key: string, value: unknown) {
     const meta = { ...(props.field.metadata || {}) };
     meta[key] = value;
     emit('update:field', { ...props.field, metadata: meta });
+}
+
+function setDateTimeMode(enabled: boolean): void {
+    const metadata: IBuilderField['metadata'] = { ...(props.field.metadata || {}), withTime: enabled };
+    const rules = { ...readRuleSet(props.field.metadata ?? {}) };
+    const boundEdges: Array<[TDateTimeRuleKey, TFormDateTimeBoundEdge]> = [
+        ['min_date', 'min'],
+        ['max_date', 'max'],
+    ];
+
+    for (const [key, edge] of boundEdges) {
+        const value = rules[key];
+        if (typeof value === 'string' && value !== '') {
+            rules[key] = convertFormDateBound(value, enabled, edge);
+        }
+    }
+
+    if (enabled) {
+        delete metadata.validationPreset;
+        delete metadata.minAge;
+        delete metadata.maxAge;
+    }
+
+    metadata.rules = rules;
+    emit('update:field', { ...props.field, metadata });
+}
+
+function setBirthDatePreset(enabled: boolean): void {
+    const metadata = updateBirthDatePresetMetadata(props.field.metadata ?? {}, enabled);
+    emit('update:field', { ...props.field, metadata });
+}
+
+function setDateRangeMode(enabled: boolean): void {
+    const metadata = updateFormBuilderDateRangeMetadata(props.field.metadata ?? {}, enabled);
+    emit('update:field', { ...props.field, metadata });
+}
+
+function birthDateAgeValue(key: TDateAgeKey): string {
+    const value = props.field.metadata?.[key];
+
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+        return String(value);
+    }
+
+    if (typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value)) {
+        return value;
+    }
+
+    return '';
+}
+
+function updateBirthDateAge(key: TDateAgeKey, value: string | number): void {
+    const raw = String(value).trim();
+    const metadata: IBuilderField['metadata'] = { ...(props.field.metadata || {}) };
+
+    if (raw === '') {
+        delete metadata[key];
+    } else {
+        const age = Number(raw);
+        if (!/^\d+$/.test(raw) || !Number.isSafeInteger(age)) return;
+        const otherKey: TDateAgeKey = key === 'minAge' ? 'maxAge' : 'minAge';
+        const otherAge = birthDateAgeValue(otherKey);
+        if (otherAge !== '' && (key === 'minAge' ? age > Number(otherAge) : age < Number(otherAge))) return;
+        metadata[key] = age;
+    }
+
+    emit('update:field', { ...props.field, metadata });
+}
+
+function dateTimeBoundValue(key: TDateTimeRuleKey): string {
+    const value = readRuleSet(props.field.metadata ?? {})[key];
+
+    return typeof value === 'string' ? formDateTimeInputValue(value) : '';
+}
+
+function updateDateTimeBound(key: TDateTimeRuleKey, value: string | number): void {
+    const serialized = serializeFormDateTimeInput(String(value));
+    if (serialized === null) return;
+
+    const rules = { ...readRuleSet(props.field.metadata ?? {}) };
+    if (serialized === '') {
+        delete rules[key];
+    } else {
+        rules[key] = serialized;
+    }
+
+    updateMeta('rules', rules);
 }
 
 // --- option list helpers (for checkbox / radio / dropdown) ---
@@ -909,10 +1017,120 @@ function readUploadLimit(value: unknown): number | string | undefined {
                 </p>
                 <SimpleSelect
                     :model-value="currentFormat"
-                    :options="FORMAT_OPTIONS"
+                    :options="inputFormatOptions"
                     aria-label="Format isian"
                     @update:model-value="setFormat"
                 />
+            </div>
+        </div>
+
+        <div v-if="field.type === 'date'" class="border-border/60 bg-muted/20 space-y-3 rounded-xl border px-4 py-3">
+            <div class="flex items-center justify-between gap-4">
+                <div>
+                    <Label for="field-editor-birth-date-preset" class="text-sm font-medium">Tanggal lahir</Label>
+                    <p class="text-muted-foreground text-xs">Validasi tanggal dan umur berdasarkan kalender WIB.</p>
+                </div>
+                <Switch
+                    id="field-editor-birth-date-preset"
+                    :model-value="isBirthDatePreset"
+                    :disabled="isDateRange"
+                    @update:model-value="(value) => setBirthDatePreset(Boolean(value))"
+                />
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+                <div>
+                    <Label for="field-editor-date-range" class="text-sm font-medium">Rentang tanggal</Label>
+                    <p class="text-muted-foreground text-xs">
+                        Pengisi memilih tanggal mulai dan selesai dalam satu field.
+                    </p>
+                </div>
+                <Switch
+                    id="field-editor-date-range"
+                    :model-value="isDateRange"
+                    :disabled="withTime || isBirthDatePreset"
+                    @update:model-value="(value) => setDateRangeMode(Boolean(value))"
+                />
+            </div>
+
+            <div v-if="isBirthDatePreset" class="grid gap-3 sm:grid-cols-2">
+                <div class="flex flex-col gap-1.5">
+                    <Label for="field-editor-min-age" class="text-xs font-medium">Usia minimum</Label>
+                    <Input
+                        id="field-editor-min-age"
+                        type="number"
+                        min="0"
+                        step="1"
+                        :max="birthDateAgeValue('maxAge') || undefined"
+                        :model-value="birthDateAgeValue('minAge')"
+                        placeholder="Opsional"
+                        class="h-10 text-xs"
+                        @update:model-value="(value) => updateBirthDateAge('minAge', value)"
+                    />
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <Label for="field-editor-max-age" class="text-xs font-medium">Usia maksimum</Label>
+                    <Input
+                        id="field-editor-max-age"
+                        type="number"
+                        :min="birthDateAgeValue('minAge') || '0'"
+                        step="1"
+                        :model-value="birthDateAgeValue('maxAge')"
+                        placeholder="Opsional"
+                        class="h-10 text-xs"
+                        @update:model-value="(value) => updateBirthDateAge('maxAge', value)"
+                    />
+                </div>
+                <p class="text-muted-foreground text-xs sm:col-span-2">
+                    Kosongkan batas yang tidak diperlukan. Batas umur bersifat inklusif.
+                </p>
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+                <div>
+                    <Label for="field-editor-with-time" class="text-sm font-medium">Sertakan jam</Label>
+                    <p class="text-muted-foreground text-xs">
+                        {{
+                            isBirthDatePreset || isDateRange
+                                ? 'Tidak dapat digunakan bersama preset tanggal lahir atau rentang tanggal.'
+                                : 'Tanggal dan jam disimpan sebagai waktu WIB.'
+                        }}
+                    </p>
+                </div>
+                <Switch
+                    id="field-editor-with-time"
+                    :model-value="withTime"
+                    :disabled="isBirthDatePreset || isDateRange"
+                    @update:model-value="(value) => setDateTimeMode(Boolean(value))"
+                />
+            </div>
+
+            <div v-if="withTime" class="grid gap-3">
+                <div class="flex flex-col gap-1.5">
+                    <Label for="field-editor-min-date" class="text-xs font-medium">Tanggal dan jam minimum</Label>
+                    <Input
+                        id="field-editor-min-date"
+                        type="datetime-local"
+                        :model-value="dateTimeBoundValue('min_date')"
+                        :max="dateTimeBoundValue('max_date') || undefined"
+                        class="h-10 text-xs"
+                        @update:model-value="(value) => updateDateTimeBound('min_date', value)"
+                    />
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <Label for="field-editor-max-date" class="text-xs font-medium">Tanggal dan jam maksimum</Label>
+                    <Input
+                        id="field-editor-max-date"
+                        type="datetime-local"
+                        :model-value="dateTimeBoundValue('max_date')"
+                        :min="dateTimeBoundValue('min_date') || undefined"
+                        class="h-10 text-xs"
+                        @update:model-value="(value) => updateDateTimeBound('max_date', value)"
+                    />
+                </div>
+                <p class="text-muted-foreground text-xs">
+                    Batas berlaku inklusif dan membandingkan tanggal beserta jam.
+                </p>
             </div>
         </div>
 

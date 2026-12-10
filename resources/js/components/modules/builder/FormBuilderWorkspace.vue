@@ -108,6 +108,7 @@ defineExpose({
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
             <FormBuilderPalettePanel
                 v-model:search-query="wb.searchQuery"
+                v-model:category-search-queries="wb.categorySearchQueries"
                 :categories="wb.filteredCategories"
                 :open-category-name="wb.openCategoryName"
                 @toggle-category="wb.toggleCategory"

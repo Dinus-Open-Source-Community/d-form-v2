@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import contract from '../../../../../../tests/fixtures/form-field-contract.json';
 import {
     DEFAULT_ALLOWED_MIME_TYPES,
     DEFAULT_UPLOAD_LIMITS,
@@ -10,6 +11,7 @@ import {
     toBackendFields,
 } from '@/components/modules/builder/fieldMapping';
 import { prependFormBannerToBackendPayload, defaultFormBannerState } from '@/components/modules/builder/formBanner';
+import { FORM_BUILDER_TYPES } from '@/lib/formBuilderFieldType';
 import type { IBackendField, IBuilderField } from '@/types/form-builder';
 
 /** Field builder minimal; hanya properti yang diuji yang diisi. */
@@ -35,6 +37,31 @@ function backendMetaOf(fields: ReturnType<typeof toBackendFields>, name: string)
 
     return found.metadata;
 }
+
+describe('builder field contract mapping', () => {
+    it('serializes every registered builder type to its contracted API type and hydrates it back', () => {
+        for (const builderType of FORM_BUILDER_TYPES) {
+            const backend = toBackendFields([builderField({ type: builderType })])[0];
+            if (backend === undefined) throw new Error(`field ${builderType} was not serialized`);
+
+            expect(backend.type).toBe(contract.builderTypes[builderType].apiType);
+            expect(backend.metadata.builderType).toBe(builderType);
+            expect(fromBackendField(backend).type).toBe(builderType);
+        }
+    });
+
+    it('serializes static dropdowns with searchable metadata and stable option IDs', () => {
+        const field = builderField({
+            type: 'dropdown',
+            options: [{ id: 'option-a', type: 'text', label: 'Alpha' }],
+        });
+
+        expect(backendMetaOf(toBackendFields([field]), 'field_1')).toMatchObject({
+            searchable: true,
+            optionChoices: [{ id: 'option-a', label: 'Alpha' }],
+        });
+    });
+});
 
 describe('DU system field mapping', () => {
     it('preserves locked metadata and does not expose editable static options', () => {
@@ -358,6 +385,52 @@ describe('fromBackendField — metadata Inertia', () => {
     });
 });
 
+describe('date-time field metadata', () => {
+    it('keeps withTime and date-time bounds through a builder save/reload', () => {
+        const metadata = {
+            withTime: true,
+            rules: {
+                min_date: '2026-11-29T19:00:00+07:00',
+                max_date: '2026-11-29T20:00:00+07:00',
+            },
+        };
+        const field = builderField({ type: 'date', metadata });
+        const [backendField] = toBackendFields([field]);
+
+        if (backendField === undefined) throw new Error('field backend date-time tidak ditemukan');
+
+        expect(backendField?.type).toBe('datePicker');
+        expect(backendField?.metadata).toMatchObject({
+            builderType: 'date',
+            withTime: true,
+            rules: metadata.rules,
+        });
+        expect(fromBackendField(backendField)).toMatchObject({
+            type: 'date',
+            metadata,
+        });
+    });
+
+    it('keeps date-range metadata and required rules through a builder save/reload', () => {
+        const metadata = { range: true, withTime: false, rules: { min_date: '2026-04-01' } };
+        const field = builderField({ type: 'date', required: true, metadata });
+        const [backendField] = toBackendFields([field]);
+
+        if (backendField === undefined) throw new Error('field backend date range tidak ditemukan');
+
+        expect(backendField).toMatchObject({
+            type: 'datePicker',
+            metadata: {
+                builderType: 'date',
+                range: true,
+                withTime: false,
+                rules: { required: true, min_date: '2026-04-01' },
+            },
+        });
+        expect(fromBackendField(backendField)).toMatchObject({ type: 'date', metadata });
+    });
+});
+
 describe('toBackendFields — heading content', () => {
     it('falls back to the section heading when content is cleared or whitespace', () => {
         const canvas = [
@@ -580,6 +653,21 @@ describe('subtype identitas: nik, nim, kode pos', () => {
         ]);
 
         expect(backend?.metadata).toMatchObject({ rules: { format: 'number' } });
+    });
+
+    it('serializes Currency as a number input with its format metadata', () => {
+        const [backend] = toBackendFields([
+            builderField({ type: 'number', metadata: { rules: { format: 'currency' } } }),
+        ]);
+
+        expect(backend).toMatchObject({
+            type: 'input',
+            metadata: {
+                type: 'number',
+                builderType: 'number',
+                rules: { format: 'currency' },
+            },
+        });
     });
 
     it('keeps the required rule when serializing an identity subtype', () => {

@@ -74,7 +74,7 @@ function onOpenAutoFocus(event: Event): void {
                     <div class="grid grid-cols-2 gap-2.5">
                         <button
                             v-for="f in cat.fields"
-                            :key="f.type"
+                            :key="f.format ?? f.preset ?? f.type"
                             type="button"
                             class="group border-border bg-card hover:border-primary/30 flex flex-col items-start gap-2 border p-3.5 text-left shadow-xs transition-[border-color,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
                             @click="$emit('pickField', f)"

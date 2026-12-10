@@ -8,12 +8,19 @@ import { Input } from '@/components/ui/input';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { SimpleSelect, type SimpleSelectOption } from '@/components/ui/simple-select';
-import { readFieldMetadata, readFieldRules } from '@/lib/formFieldMetadata';
+import { SimpleSelect } from '@/components/ui/simple-select';
+import { SearchableSelect, type SearchableSelectOption } from '@/components/ui/searchable-select';
+import { readFieldMetadata, readFieldRules, readMetaBoolean } from '@/lib/formFieldMetadata';
 import FormParagraphContent from '@/components/core/FormParagraphContent.vue';
 import { isCheckboxOptionSelected, toggleCheckboxSelection } from '@/lib/formCheckboxAnswers';
 import { getFormFieldOptionRows, formFieldBuilderType } from '@/lib/formFieldOptions';
 import { formFieldAcceptAttribute, formFieldFileHint } from '@/lib/formFillFields';
+import {
+    formDateRangeEndpoints,
+    formDateRangeError,
+    isFormDateRangeAnswer,
+    setFormDateRangeEndpoint,
+} from '@/lib/formDateRange';
 import { validateUploadFile } from '@/lib/uploadValidation';
 import { normalizePublicStorageUrl } from '@/lib/publicStorageUrl';
 import FileUploadCard, { type TFileUploadState } from '@/components/core/FileUploadCard.vue';
@@ -60,8 +67,13 @@ function builderType(field: IFormField): string {
     return formFieldBuilderType(field);
 }
 
-function dropdownOptions(field: IFormField): SimpleSelectOption[] {
-    return getFormFieldOptionRows(field).map((row) => ({ value: row.label, label: row.label }));
+function dropdownOptions(field: IFormField): SearchableSelectOption[] {
+    const searchable = readMetaBoolean(readFieldMetadata(field), 'searchable');
+    const rows = getFormFieldOptionRows(field);
+
+    return searchable
+        ? rows.flatMap((row) => (row.optionId ? [{ value: row.optionId, label: row.label }] : []))
+        : rows.map((row) => ({ value: row.label, label: row.label }));
 }
 
 const appendableFields = computed(() => props.fields.filter((f) => f.is_append));
@@ -90,6 +102,8 @@ function initialFormState(): Record<string, TInvitationAnswer> {
         const meta = readFieldMetadata(f);
         if (f.type === 'checkbox' || (f.type === 'select' && meta.is_multiple)) {
             o[f.name] = Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : [];
+        } else if ((builderType(f) === 'date' || f.type === 'datePicker') && readMetaBoolean(meta, 'range')) {
+            o[f.name] = isFormDateRangeAnswer(raw) ? raw : null;
         } else if (f.type === 'fileUpload') {
             o[f.name] = null;
         } else {
@@ -152,7 +166,41 @@ function onCheckboxToggle(fieldName: string, option: string, checked: boolean) {
     confirmForm[fieldName] = toggleCheckboxSelection(confirmForm[fieldName], option, checked);
 }
 
+function dateRangeValue(fieldName: string, endpoint: 'start' | 'end'): string {
+    const [start, end] = formDateRangeEndpoints(confirmForm[fieldName]);
+
+    return endpoint === 'start' ? start : end;
+}
+
+function updateDateRangeValue(fieldName: string, endpoint: 'start' | 'end', value: string): void {
+    confirmForm[fieldName] = setFormDateRangeEndpoint(confirmForm[fieldName], endpoint, value);
+    confirmForm.clearErrors(fieldName);
+}
+
+function validateDateRangeAnswers(): boolean {
+    let valid = true;
+
+    for (const field of appendableFields.value) {
+        const metadata = readFieldMetadata(field);
+        if ((builderType(field) !== 'date' && field.type !== 'datePicker') || !readMetaBoolean(metadata, 'range')) {
+            continue;
+        }
+
+        const message = formDateRangeError(confirmForm[field.name], Boolean(readFieldRules(field).required));
+        if (message) {
+            confirmForm.setError(field.name, message);
+            valid = false;
+        } else {
+            confirmForm.clearErrors(field.name);
+        }
+    }
+
+    return valid;
+}
+
 function submitConfirm() {
+    if (!validateDateRangeAnswers()) return;
+
     confirmProgress.value = 0;
     confirmForm
         .transform((data) => ({ ...data, invitation_decision: 'accept' as const }))
@@ -337,6 +385,38 @@ function submitDeclineFromDialog() {
                                 v-model="confirmForm[field.name] as string"
                                 rows="4"
                             />
+                            <fieldset
+                                v-else-if="
+                                    (builderType(field) === 'date' || field.type === 'datePicker') &&
+                                    readMetaBoolean(readFieldMetadata(field), 'range')
+                                "
+                                role="group"
+                                class="grid gap-3"
+                            >
+                                <legend class="sr-only">{{ field.label }}</legend>
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <div class="grid gap-1.5">
+                                        <label :for="`${field.name}-start`" class="text-xs font-medium">
+                                            Tanggal mulai
+                                        </label>
+                                        <DatePicker
+                                            :id="`${field.name}-start`"
+                                            :model-value="dateRangeValue(field.name, 'start')"
+                                            @update:model-value="updateDateRangeValue(field.name, 'start', $event)"
+                                        />
+                                    </div>
+                                    <div class="grid gap-1.5">
+                                        <label :for="`${field.name}-end`" class="text-xs font-medium">
+                                            Tanggal selesai
+                                        </label>
+                                        <DatePicker
+                                            :id="`${field.name}-end`"
+                                            :model-value="dateRangeValue(field.name, 'end')"
+                                            @update:model-value="updateDateRangeValue(field.name, 'end', $event)"
+                                        />
+                                    </div>
+                                </div>
+                            </fieldset>
                             <DatePicker
                                 v-else-if="builderType(field) === 'date' || field.type === 'datePicker'"
                                 v-model="confirmForm[field.name] as string"
@@ -401,6 +481,20 @@ function submitDeclineFromDialog() {
                                     {{ row.label }}
                                 </label>
                             </div>
+                            <SearchableSelect
+                                v-else-if="
+                                    field.type === 'select' && readMetaBoolean(readFieldMetadata(field), 'searchable')
+                                "
+                                v-model="confirmForm[field.name] as string"
+                                :options="dropdownOptions(field)"
+                                :id="`invite-select-${field.name}`"
+                                placeholder="Select"
+                                search-placeholder="Cari opsi"
+                                empty-text="Tidak ada opsi yang cocok."
+                                :aria-label="field.label"
+                                :show-initials="false"
+                                class="border-border/80 bg-background/80 h-10 w-full text-xs sm:text-sm"
+                            />
                             <SimpleSelect
                                 v-else-if="field.type === 'select'"
                                 v-model="confirmForm[field.name] as string"

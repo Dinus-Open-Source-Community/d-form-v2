@@ -3,7 +3,7 @@
  * mewajibkan seluruh anggota `TFormBuilderType` terdaftar — daftar runtime tidak
  * bisa tertinggal dari union tipe.
  */
-const BUILDER_FIELD_TYPE_FLAGS: Record<TFormBuilderType, true> = {
+export const BUILDER_FIELD_TYPE_FLAGS: Record<TFormBuilderType, true> = {
     short_text: true,
     long_text: true,
     email: true,
@@ -31,6 +31,10 @@ const BUILDER_FIELD_TYPE_FLAGS: Record<TFormBuilderType, true> = {
     address: true,
     yes_no: true,
 };
+
+/** Runtime iteration order for the complete builder type contract. */
+export const FORM_BUILDER_TYPES: readonly TFormBuilderType[] =
+    Object.keys(BUILDER_FIELD_TYPE_FLAGS).filter(isFormBuilderFieldType);
 
 /**
  * Guard tipe field builder untuk nilai dinamis (payload drag, JSON eksternal).

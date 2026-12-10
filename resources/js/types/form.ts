@@ -85,8 +85,20 @@ export type TFormFillAnswerValue = string | string[] | File | File[] | null;
 
 export type TFormFillAnswerMap = Record<string, TFormFillAnswerValue>;
 
-/** One row in checkbox / radio / dropdown image+label choices on the fill page */
-export type TFormFillOptionRow = { type: 'text' | 'image'; label: string; imageSrc?: string };
+/** Canonical answer and display state for a rupiah amount while a participant types. */
+export interface IFormCurrencyInputValue {
+    canonicalValue: string;
+    displayValue: string;
+    hasRejectedCharacters: boolean;
+}
+
+/** One option rendered on the fill page; searchable dropdowns also retain the stored option ID. */
+export type TFormFillOptionRow = {
+    type: 'text' | 'image';
+    label: string;
+    optionId?: string;
+    imageSrc?: string;
+};
 
 /** One participation slot for a fill field: `null` = the leader/primary answer, `>= 0` = bundle participant. */
 export interface IFormFieldParticipationSlot {
@@ -133,6 +145,8 @@ export type TFormFieldRuleSet = {
     max_size: string | number;
     min: number;
     max: number;
+    min_date: string;
+    max_date: string;
 };
 
 /** Rules bag nested under `metadata.rules`; known keys stay typed, legacy keys remain readable. */
@@ -161,6 +175,12 @@ export interface IFormFieldMetadata {
     allowed_mime_types?: string[];
     formBanner?: boolean;
     is_multiple?: boolean;
+    /** Includes a time input when a date field is rendered. */
+    withTime?: boolean;
+    /** Stores a date field answer as a start/end pair. */
+    range?: boolean;
+    /** Enables client-side search for a static single-select dropdown. */
+    searchable?: boolean;
     maxStars?: number;
     maxLength?: number;
     /** Harga per submission dalam rupiah; 0 atau absen berarti field biasa. */

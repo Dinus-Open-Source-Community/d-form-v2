@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { currentOrigin } from '@/adapters/browser/navigation';
 import { onDocumentEvent } from '@/adapters/browser/domEvents';
-import { readFieldMetadata, readMetaText, readMetadataBag } from '@/lib/formFieldMetadata';
+import { matchesMediaQuery } from '@/adapters/browser/mediaQuery';
+import { readFieldMetadata, readMetaBuilderType, readMetaText, readMetadataBag } from '@/lib/formFieldMetadata';
 import {
     answerPreview,
     formSubmissionReviewActionLabel,
@@ -169,7 +170,7 @@ const answerKeys = computed(() => {
     const displayOnlyNames = new Set(
         props.fields
             .filter((f) => {
-                const builderType = readFieldMetadata(f)['builderType'];
+                const builderType = readMetaBuilderType(readFieldMetadata(f));
                 return f.name === 'form_banner' || isDisplayOnlyBuilderType(builderType);
             })
             .map((f) => f.name)
@@ -199,7 +200,7 @@ const answerKeys = computed(() => {
 const FILE_FIELD_TYPE_NAMES: ReadonlySet<string> = new Set(['fileUpload', 'file_upload', 'image_upload']);
 
 function backendFieldBuilderType(field: IBackendField): string {
-    return readMetaText(readMetadataBag(field.metadata), 'builderType');
+    return readMetaBuilderType(readMetadataBag(field.metadata)) ?? '';
 }
 
 /** True bila field adalah unggahan berkas/foto (banner dikecualikan — bukan jawaban). */

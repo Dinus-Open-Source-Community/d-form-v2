@@ -289,7 +289,7 @@ sequenceDiagram
 ```
 
 - Sumber state tunggal: `useFormBuilderWorkspace` (`resources/js/hooks/useFormBuilderWorkspace.ts`).
-- 17 tipe builder dipetakan ke 7 `input_type` backend (`components/modules/builder/fieldMapping.ts`); metadata menyimpan `builderType`, `rules`, `placeholder`, `content`.
+- 17 tipe builder dipetakan ke 7 `input_type` backend (`components/modules/builder/fieldMapping.ts`); metadata menyimpan `builderType`, `rules`, `placeholder`, `content`. Dropdown statis single-select memakai searchable combobox dan menyimpan ID dari `optionChoices` sebagai jawaban; migration `2026_12_02_000001` membackfill form lama. Dropdown dinamis DU dan multi-select tidak memakai kontrak ini.
 - Banner disimpan sebagai **field sintetis** `form_banner` (`formBanner.ts`), bukan kolom form.
 - Tipe display-only (`heading`, `paragraph`, `divider`, `banner`, `image`) tidak ikut answer key.
 - Race: `saveSeq` hanya menjaga status; request tidak dibatalkan/diantrekan, jadi dua flush bisa selesai tidak berurutan.

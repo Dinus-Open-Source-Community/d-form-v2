@@ -161,6 +161,27 @@ class TeamInvitationAnswerMappingTest extends TestCase
         return $form;
     }
 
+    public function test_currency_answer_preserves_integer_precision_in_invitation_view(): void
+    {
+        $event = $this->openEvent();
+        $form = $this->teamForm($event);
+        FormField::factory()->create([
+            'form_id' => $form->id,
+            'input_type' => 'input',
+            'name' => 'amount',
+            'label' => 'Nominal',
+            'order' => 1,
+            'metadata' => ['type' => 'number', 'rules' => ['format' => 'currency']],
+        ]);
+        [$member, , $token] = $this->pendingInvitation($form, ['amount' => 9007199254740993]);
+
+        $this->actingAs($member)
+            ->get($this->showPath($token))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('answers.amount', '9007199254740993'));
+    }
+
     public function test_d_kelas_team_member_sees_the_class_select_and_can_pick_their_own(): void
     {
         $event = $this->openEvent();
